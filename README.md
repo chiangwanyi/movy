@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-> 请确保计算机上已安装 [node.js（版本 >= 14）](https://nodejs.org/en/download/)。
+> 请确保计算机上已安装 [node.js（版本 >= 26）](https://nodejs.org/en/download/)。
 
 1. 安装 **movy.js**：`npm i movy@latest -g`
 2. 运行 `movy` 打开示例列表（示例动画位于 `movy/examples` 文件夹）：
@@ -286,8 +286,9 @@ mo.setDefaultEase('power2.out');
 
 ```bash
 npm install
-npm run build   # 生产构建产物输出到 dist/
-npm run dev     # 监听模式 + 在 examples 上启动本地服务器
+npm run build   # 生产构建产物输出到 dist/（Vite + Vue 3）
+npm run dev     # Vite 开发服务器（编辑器热更新）
+npm run watch   # 监听构建 movy 库
 ```
 
 发布的包包含预构建的 `dist/` 文件夹。`npm publish` 前会自动运行 `npm run build`。

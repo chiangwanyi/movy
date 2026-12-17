@@ -1,4 +1,3 @@
-const CCapture = require('ccapture.js-npmfixed');
 import * as Diff from 'diff';
 import gsap from 'gsap';
 import {
@@ -72,6 +71,10 @@ import { GlitchPass } from './utils/GlitchPass';
 import { computeAABB } from './utils/math';
 import { loadSVG } from './utils/svg';
 import { createTexObject } from './utils/tex';
+import { downloadBlob } from './utils/download';
+import FrameBlender from './utils/FrameBlender';
+import PngTarExporter from './utils/PngTarExporter';
+import WebmExporter from './utils/WebmExporter';
 import { createVideoElement } from './utils/video';
 import WebmMediaRecorder from './utils/WebmMediaRecorder';
 
@@ -98,10 +101,9 @@ let renderTargetHeight = 1080;
 let framerate = 30;
 const viewportHeight = 10;
 let motionBlurSamples = 1;
-const globalTimeline = gsap.timeline({ paused: true, onComplete: stopRender });
+const globalTimeline = gsap.timeline({ paused: true });
 const mainTimeline = gsap.timeline();
 
-let capturer: any;
 let renderer: WebGLRenderer;
 
 interface MovyApp {
@@ -139,12 +141,52 @@ let app: MovyApp;
 
 let lastTimestamp: number;
 let timeElapsed = 0;
+let exportingFrames = false;
 
 let recorder: WebmMediaRecorder;
 
+function renderScene() {
+  if (app.scene) {
+    app.scene.traverse((child: any) => {
+      if (child instanceof TextMeshObject) {
+        child.updateText();
+      }
+
+      // check if onUpdate is defined
+      if (child.onUpdate) {
+        child.onUpdate();
+      }
+
+      if (child.billboarding) {
+        const quat = child.quaternion;
+        quat.copy(app.mainCamera.quaternion);
+        child.traverseAncestors((o: any) => {
+          quat.multiply(o.quaternion.clone().invert());
+        });
+      }
+    });
+
+    renderer.setRenderTarget(app.renderTarget);
+
+    // Render scene
+    renderer.render(app.scene, app.mainCamera);
+
+    // Render UI on top of the scene
+    renderer.autoClearColor = false;
+    renderer.render(app.uiScene, app.uiCamera);
+    renderer.autoClearColor = true;
+
+    renderer.setRenderTarget(null);
+
+    // Post processing
+    app.composer.readBuffer = app.renderTarget;
+    app.composer.render();
+  }
+}
+
 globalTimeline.add(mainTimeline, '0');
 
-const seedrandom = require('seedrandom');
+import seedrandom from 'seedrandom';
 
 let exportFileName: string = undefined;
 
@@ -158,35 +200,89 @@ function exportVideo({
   format?: 'webm' | 'png' | 'webm-fast';
 } = {}) {
   exportFileName = name;
+  if (resetTiming) {
+    lastTimestamp = undefined;
+  }
 
-  promise = promise.then(() => {
-    if (resetTiming) {
-      // Reset gsap
-      gsap.ticker.remove(gsap.updateRoot);
-      lastTimestamp = undefined;
-    }
-
-    if (format == 'webm-fast') {
-      if (!recorder) {
-        recorder = new WebmMediaRecorder({ name, framerate: framerate });
+  promise = promise
+    .then(async () => {
+      if (format === 'webm-fast') {
+        startRealtimeExport(name);
+        return;
       }
-      recorder.start();
-    } else {
-      capturer = new CCapture({
-        verbose: true,
-        display: false,
-        framerate: framerate,
-        motionBlurFrames: motionBlurSamples,
-        quality: 100,
-        format,
-        timeLimit: 0,
-        frameLimit: 0,
-        autoSaveTime: 0,
-        name,
-      });
-      (capturer as any).start();
-    }
-  });
+
+      // WebCodecs 只在安全上下文（https / localhost / file://）可用；不可用时退回实时录制。
+      if (format !== 'png' && (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined')) {
+        console.warn('WebCodecs unavailable, falling back to webm-fast export.');
+        startRealtimeExport(name);
+        return;
+      }
+
+      const fps = Math.max(1, framerate);
+      const duration = globalTimeline.duration();
+      const totalFrames = Math.max(1, Math.ceil(duration * fps));
+      const samples = Math.max(1, Math.round(motionBlurSamples || 1));
+      const width = renderer.domElement.width;
+      const height = renderer.domElement.height;
+      const exporter = format === 'png' ? new PngTarExporter() : await WebmExporter.create({ width, height, fps });
+
+      exportingFrames = true;
+      globalTimeline.pause();
+      globalTimeline.seek(0, false);
+      const blender = samples > 1 ? new FrameBlender(width, height, samples) : null;
+      try {
+        for (let i = 0; i < totalFrames; i++) {
+          const frameTime = i / fps;
+          if (blender) {
+            for (let s = 0; s < samples; s++) {
+              globalTimeline.seek(Math.min(frameTime + (s * 1) / (fps * samples), duration), false);
+              renderScene();
+              blender.accumulate(renderer.domElement);
+            }
+            // eslint-disable-next-line no-await-in-loop
+            await exporter.addFrame(blender.average());
+          } else {
+            globalTimeline.seek(Math.min(frameTime, duration), false);
+            renderScene();
+            // eslint-disable-next-line no-await-in-loop
+            await exporter.addFrame(renderer.domElement);
+          }
+          window.parent.postMessage({ type: 'exportProgress', progress: (i + 1) / totalFrames }, '*');
+        }
+        const blob = await exporter.finish();
+        downloadBlob(blob, format === 'png' ? `${name}.tar` : `${name}.webm`);
+        exportVideoMetadata();
+      } finally {
+        if (exporter instanceof WebmExporter) {
+          exporter.close();
+        }
+        exportingFrames = false;
+        lastTimestamp = undefined;
+        globalTimeline.seek(0, false);
+        globalTimeline.play(0, false);
+        window.parent.postMessage({ type: 'videoExported' }, '*');
+      }
+    })
+    .catch((error) => {
+      console.error('Export failed:', error);
+      exportingFrames = false;
+      lastTimestamp = undefined;
+      window.parent.postMessage(
+        { type: 'exportFailed', message: String((error as any)?.message || error) },
+        '*'
+      );
+      window.parent.postMessage({ type: 'videoExported' }, '*');
+    });
+}
+
+function startRealtimeExport(name: string) {
+  recorder = new WebmMediaRecorder({ name, framerate });
+  recorder.start();
+  lastTimestamp = undefined;
+  globalTimeline.pause();
+  globalTimeline.seek(0, false);
+  globalTimeline.eventCallback('onComplete', stopRender);
+  globalTimeline.play(0, false);
 }
 
 function downloadObjectAsJson(exportObj: any, exportName: string) {
@@ -220,18 +316,13 @@ function exportVideoMetadata() {
 }
 
 function stopRender() {
+  globalTimeline.eventCallback('onComplete', null);
+
   if (recorder) {
     recorder.stop();
-    exportVideoMetadata();
-  } else if (capturer) {
-    (capturer as any).stop();
-    (capturer as any).save();
-    capturer = undefined;
+    recorder = undefined;
     exportVideoMetadata();
   }
-
-  // XXX: workaround for requestAnimationFrame() is not running.
-  requestAnimationFrame(animate);
 
   window.parent.postMessage({ type: 'videoExported' }, '*');
 }
@@ -337,10 +428,14 @@ function createMovyApp(container?: HTMLElement): MovyApp {
 }
 
 function animate() {
-  // time /* `time` parameter is buggy in `ccapture`. Do not use! */
   const nowInSecs = Date.now() / 1000;
 
   requestAnimationFrame(animate);
+
+  // 确定性逐帧导出期间，播放头由导出流程手动驱动，rAF 循环不参与推进或渲染。
+  if (exportingFrames) {
+    return;
+  }
 
   let delta: number;
   {
@@ -359,44 +454,7 @@ function animate() {
 
   gsap.updateRoot(timeElapsed);
 
-  if (app.scene) {
-    app.scene.traverse((child: any) => {
-      if (child instanceof TextMeshObject) {
-        child.updateText();
-      }
-
-      // check if onUpdate is defined
-      if (child.onUpdate) {
-        child.onUpdate();
-      }
-
-      if (child.billboarding) {
-        const quat = child.quaternion;
-        quat.copy(app.mainCamera.quaternion);
-        child.traverseAncestors((o: any) => {
-          quat.multiply(o.quaternion.clone().invert());
-        });
-      }
-    });
-
-    renderer.setRenderTarget(app.renderTarget);
-
-    // Render scene
-    renderer.render(app.scene, app.mainCamera);
-
-    // Render UI on top of the scene
-    renderer.autoClearColor = false;
-    renderer.render(app.uiScene, app.uiCamera);
-    renderer.autoClearColor = true;
-
-    renderer.setRenderTarget(null);
-
-    // Post processing
-    app.composer.readBuffer = app.renderTarget;
-    app.composer.render();
-  }
-
-  if (capturer) (capturer as any).capture(renderer.domElement);
+  renderScene();
 }
 
 interface MoveCameraParameters extends Transform, AnimationParameters {
@@ -1068,8 +1126,8 @@ function addTransformControl(object: Object3D<Object3DEventMap>) {
 }
 
 function addObjectToScene(object3D: Object3D, parentObject3D: Object3D) {
-  console.assert(object3D);
-  console.assert(parentObject3D);
+  console.assert(!!object3D);
+  console.assert(!!parentObject3D);
 
   parentObject3D.add(object3D);
 
@@ -4177,7 +4235,7 @@ class GeometryObject extends SceneObject {
   geometry: BufferGeometry;
 
   private init() {
-    console.assert(this.geometry);
+    console.assert(!!this.geometry);
     if (!this.points) {
       this.points = [];
       const positions = this.geometry.getAttribute('position').array as unknown as number[];

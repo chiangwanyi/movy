@@ -2,14 +2,11 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <title>movy.js</title>
-    <style></style>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>movy.js Editor</title>
   </head>
   <body>
-    <ul>
-      <% for (const name of htmlWebpackPlugin.options.movySceneNames) { %>
-      <li><a href="<%= name %>.html"><%= name %></a></li>
-      <% } %>
-    </ul>
+    <div id="app" style="height: 100%"></div>
+    <script type="module" src="/src/editor.ts"></script>
   </body>
 </html>
