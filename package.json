@@ -3,6 +3,12 @@
     "name": "Ross Ning",
     "email": "rossning92@gmail.com"
   },
+  "contributors": [
+    {
+      "name": "jiangwanyi",
+      "email": "jiangwane@qq.com"
+    }
+  ],
   "name": "movy",
   "version": "0.0.17",
   "description": "An intuitive animation engine for creating explanatory videos.",
@@ -34,7 +40,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/rossning92/movy.git"
+    "url": "https://github.com/chiangwanyi/movy.git"
   },
   "devDependencies": {
     "@babel/core": "^7.17.5",

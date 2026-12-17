@@ -1,19 +1,19 @@
 ![logo](img/logo.png)
 
-**movy.js** is an intuitive animation engine for creating explanatory videos.
+**movy.js** 是一个直观的动画引擎，用于制作讲解类视频。
 
 ![gallery](img/gallery.png)
 
-## Getting Started
+## 快速开始
 
-> Make sure you have [node.js (version >= 14)](https://nodejs.org/en/download/) installed on your computer.
+> 请确保计算机上已安装 [node.js（版本 >= 14）](https://nodejs.org/en/download/)。
 
-1. Install **movy.js** by: `npm i movy@latest -g`
-2. Run `movy` to open a list of examples (example animations are located in the `movy/examples` folder):
+1. 安装 **movy.js**：`npm i movy@latest -g`
+2. 运行 `movy` 打开示例列表（示例动画位于 `movy/examples` 文件夹）：
 
 ![examples](img/examples.png)
 
-3. To create a new animation, simply run `movy hello.js`. It will automatically create a new animation file `hello.js` (if the file does not exist):
+3. 要创建新动画，只需运行 `movy hello.js`。它会自动创建一个新的动画文件 `hello.js`（如果文件不存在）：
 
 ```js
 import * as mo from "movy";
@@ -24,26 +24,26 @@ mo.addText("Hello, Movy!", {
 }).grow();
 ```
 
-> Note: Modifying the source code will automatically refresh the browser.
+> 提示：修改源代码后，浏览器会自动刷新。
 
-4. Click "Render" button to render the animation to a video file: `xxx.webm`
+4. 点击 “Render” 按钮，将动画渲染为视频文件：`xxx.webm`
 
 ![](img/click-render-button.png)
 
-## Add objects into the scene
+## 向场景中添加对象
 
-To add new objects, you can use `mo.add___()`. For example:
+要添加新对象，可以使用 `mo.add___()`。例如：
 
-| Method             | Comment        | Preview                   |
-| ------------------ | -------------- | ------------------------- |
-| `mo.addCircle()`   | Add a circle   | ![](img/add-circle.png)   |
-| `mo.addRect()`     | Add a rect     | ![](img/add-rect.png)     |
-| `mo.addTriangle()` | Add a triangle | ![](img/add-triangle.png) |
-| ...                | ...            | ...                       |
+| 方法               | 说明       | 预览                      |
+| ------------------ | ---------- | ------------------------- |
+| `mo.addCircle()`   | 添加一个圆 | ![](img/add-circle.png)   |
+| `mo.addRect()`     | 添加一个矩形 | ![](img/add-rect.png)   |
+| `mo.addTriangle()` | 添加一个三角形 | ![](img/add-triangle.png) |
+| ...                | ...        | ...                       |
 
-### Customize objects
+### 自定义对象
 
-All methods above can take **extra** named arguments for customization. For example, to set the object color and scale, you can use
+上述所有方法都可以接受**额外的**命名参数进行自定义。例如，要设置对象的颜色和缩放，可以使用
 
 <img align=
 "right" src="img/add-yellow-triangle.png" />
@@ -52,16 +52,16 @@ All methods above can take **extra** named arguments for customization. For exam
 mo.addTriangle({ color: "yellow", scale: 0.5 });
 ```
 
-This will create a half-sized yellow triangle.
+这会创建一个半尺寸的黄色三角形。
 
-Furthermore, you can pass
+此外，你还可以传入
 
 <table>
 <thead>
 <tr>
-<th>Methods</th>
-<th>Comment</th>
-<th>Preview</th>
+<th>方法</th>
+<th>说明</th>
+<th>预览</th>
 </tr>
 </thead>
 <tbody>
@@ -71,7 +71,7 @@ Furthermore, you can pass
   x: 0.5, 
   y: 0.2
 })</code></pre></td>
-<td>Set X and Y coordinates to be <code>(0.5, 0.2)</code>. Note that movy.js uses Cartesian coordinates for 2D objects (y-axis pointing upwards).</td>
+<td>将 X 和 Y 坐标设为 <code>(0.5, 0.2)</code>。注意 movy.js 对 2D 对象使用笛卡尔坐标系（y 轴向上）。</td>
 <td><img src="img/set-pos.png"></td>
 </tr>
 
@@ -79,7 +79,7 @@ Furthermore, you can pass
 <td><pre><code>mo.addCircle({ 
   position: [0.1, 0.2, 0] 
 })</code></pre></td>
-<td><code>position</code> specifies the circle coordinates similar to <code>x</code>, <code>y</code>, <code>z</code> parameters. However it takes an array of numbers.</td>
+<td><code>position</code> 的作用类似于 <code>x</code>、<code>y</code>、<code>z</code> 参数，用于指定圆的坐标，但它接收一个数字数组。</td>
 <td><img src="img/set-pos.png"></td>
 </tr>
 
@@ -87,7 +87,7 @@ Furthermore, you can pass
 <td><pre><code>mo.addRect({
   rz: 0.25 * Math.PI,
 });</code></pre></td>
-<td>Rotate the rect along the Z axis by π/4.</td>
+<td>将矩形绕 Z 轴旋转 π/4。</td>
 <td><img src="img/rotated-rect.png"></td>
 </tr>
 
@@ -96,7 +96,7 @@ Furthermore, you can pass
   rx: 0.5,
   ry: 1
 })</code></pre></td>
-<td>Note that movy.js internally uses 3D coordinates. You can also rotate any 2D object along X and Y axis by <code>rx</code> and <code>ry</code> parameters.</td>
+<td>注意 movy.js 内部使用 3D 坐标。你也可以通过 <code>rx</code> 和 <code>ry</code> 参数将任意 2D 对象绕 X 轴和 Y 轴旋转。</td>
 <td><img src="img/rotated-rect-2.png"></td>
 </tr>
 
@@ -104,7 +104,7 @@ Furthermore, you can pass
 <td><pre><code>mo.addCircle({
   scale: 0.5,
 })</code></pre></td>
-<td>Scale the circle by <code>0.5</code> (half size).</td>
+<td>将圆缩放为 <code>0.5</code> 倍（半尺寸）。</td>
 <td><img src="img/half-size-circle.png"></td>
 </tr>
 
@@ -113,7 +113,7 @@ Furthermore, you can pass
   sx: 1.5,
   sy: 0.5
 })</code></pre></td>
-<td>Create an ellipse by scaling along X and Y axis differently.</td>
+<td>沿 X 轴和 Y 轴以不同比例缩放，创建一个椭圆。</td>
 <td><img src="img/ellipse.png"></td>
 </tr>
 
@@ -121,32 +121,32 @@ Furthermore, you can pass
 <td><pre><code>mo.addCircle({
   color: "#3498db"
 })</code></pre></td>
-<td>You can pass hex code, e.g. <code>"#3498db"</code> to specify object color. Alternatively, you can use X11 color name, e.g. <code>"blue"</code>.</td>
+<td>可以传入十六进制颜色码（如 <code>"#3498db"</code>）来指定对象颜色。也可以使用 X11 颜色名，例如 <code>"blue"</code>。</td>
 <td><img src="img/blue-circle.png"></td>
 </tr>
 
 </tbody>
 </table>
 
-### More shapes
+### 更多形状
 
-Besides, you can use `mo.add___Outline()` methods to create outlined shapes. For example:
+此外，你还可以使用 `mo.add___Outline()` 方法创建轮廓形状。例如：
 
-| Method                    | Comment               | Preview                       |
-| ------------------------- | --------------------- | ----------------------------- |
-| `mo.addCircleOutline()`   | Add circle outline.   | ![](img/circle-outline.png)   |
-| `mo.addRectOutline()`     | Add rect outline.     | ![](img/rect-outline.png)     |
-| `mo.addTriangleOutline()` | Add triangle outline. | ![](img/triangle-outline.png) |
-| ...                       | ...                   | ...                           |
+| 方法                      | 说明           | 预览                          |
+| ------------------------- | -------------- | ----------------------------- |
+| `mo.addCircleOutline()`   | 添加圆形轮廓。 | ![](img/circle-outline.png)   |
+| `mo.addRectOutline()`     | 添加矩形轮廓。 | ![](img/rect-outline.png)     |
+| `mo.addTriangleOutline()` | 添加三角形轮廓。 | ![](img/triangle-outline.png) |
+| ...                       | ...            | ...                           |
 
-All named arguments mentioned in the previous section still works for these outlined shapes. Moreover, you can pass
+上一节提到的所有命名参数对轮廓形状同样适用。此外，你还可以传入
 
 <table>
 <thead>
 <tr>
-<th>Methods</th>
-<th>Comment</th>
-<th>Preview</th>
+<th>方法</th>
+<th>说明</th>
+<th>预览</th>
 </tr>
 </thead>
 <tbody>
@@ -155,7 +155,7 @@ All named arguments mentioned in the previous section still works for these outl
 <td><pre><code>mo.addCircleOutline({
   lineWidth: 0.3,
 })</code></pre></td>
-<td>Set the line width of the circle outline to <code>0.3</code>.</td>
+<td>将圆形轮廓的线宽设为 <code>0.3</code>。</td>
 <td><img src="img/set-circle-line-width.png"></td>
 </tr>
 
@@ -164,24 +164,24 @@ All named arguments mentioned in the previous section still works for these outl
   width: 1.5,
   height: 1,
 })</code></pre></td>
-<td>Instead of <code>sx</code> and <code>sy</code> to scale a shape, you can alternatively use <code>width</code> and <code>height</code> to specify the size of a shape. This method will not scale the line strokes unevenly.</td>
+<td>除了用 <code>sx</code> 和 <code>sy</code> 缩放形状外，你也可以用 <code>width</code> 和 <code>height</code> 指定形状的尺寸。这种方式不会让线条描边出现不均匀的缩放。</td>
 <td><img src="img/set-rect-width.png"></td>
 </tr>
 
 </tbody>
 </table>
 
-### Add animations
+### 添加动画
 
-For each added scene object, you can call, e.g. `obj.fadeIn()`, `obj.reveal()`, `obj.grow()`, etc. to add different animations.
+对于每个已添加的场景对象，你可以调用诸如 `obj.fadeIn()`、`obj.reveal()`、`obj.grow()` 等方法，为它添加不同的动画。
 
 ```
 const rect = mo.addRect();
 
-rect.grow();  // This will add grow animation to the circle object.
+rect.grow();  // 这会为矩形对象添加 grow 动画。
 ```
 
-The following table lists the common animations supported by `movy.js`.
+下表列出了 `movy.js` 支持的常见动画。
 
 <table>
 <thead>
@@ -210,35 +210,35 @@ The following table lists the common animations supported by `movy.js`.
 </tbody>
 </table>
 
-#### Customize animations
+#### 自定义动画
 
-All animations can take following parameters for customization.
+所有动画都可以接受以下参数进行自定义。
 
 <table>
 <thead>
 <tr>
 <td><pre><code>rect.fadeIn({t: 1})</code></pre></td>
-<td><code>t</code> parameter specifies when the animation should be started. For example, <code>t: 1</code> specifies that the animation should start at 1 second. <code>t: '<'</code> specifies that the animation should begin at the same time of the previous animation. <code>t: '+=1'</code> specifies that the animation should starts 1 second after all previous animations finish. <br/><code>movy.js</code> internally uses <code>gsap</code>. For more information, please refer to <a href="https://greensock.com/position-parameter/">Understanding the Position Parameter</a>.</td>
+<td><code>t</code> 参数指定动画何时开始。例如，<code>t: 1</code> 表示动画在 1 秒时开始。<code>t: '&lt;'</code> 表示动画与上一个动画同时开始。<code>t: '+=1'</code> 表示动画在所有之前的动画结束 1 秒后开始。<br/><code>movy.js</code> 内部使用 <code>gsap</code>。更多信息请参考 <a href="https://greensock.com/position-parameter/">理解位置参数</a>。</td>
 </tr>
 <tr>
 <td><pre><code>rect.fadeIn({duration: 2})</code></pre></td>
-<td>Set the animation duration to <code>2</code> seconds.</td>
+<td>将动画时长设为 <code>2</code> 秒。</td>
 </tr>
 <tr>
 <td><pre><code>rect.fadeIn({ease: 'linear'})</code></pre></td>
-<td><code>ease</code> parameter specifies the easing curve used for the animation. Different animations are pre-configured with different default easing functions. However, you can overwrite this to completely change the nature of your animation. For more information, please refer to <a href="https://greensock.com/docs/v3/Eases">gsap / Eases</a></td>
+<td><code>ease</code> 参数指定动画使用的缓动曲线。不同动画预配置了不同的默认缓动函数。不过你可以覆盖它，从而彻底改变动画的特性。更多信息请参考 <a href="https://greensock.com/docs/v3/Eases">gsap / Eases</a></td>
 </tr>
 </tbody>
 </table>
 
-Note that some animation can take **extra parameters**. For example, you can pass `{ direction: 'down' }` in `obj.reveal()` to specify the direction from which the object reveals.
+注意，部分动画可以接受**额外参数**。例如，你可以在 `obj.reveal()` 中传入 `{ direction: 'down' }`，指定对象从哪个方向显现。
 
-#### Combining animations
+#### 组合动画
 
 <img align=
 "right" src="img/combined-animation.gif" />
 
-By combining existing animations with some parameter tweaking, we can derive more complicated and beautiful animations.
+通过组合已有的动画并微调一些参数，可以衍生出更复杂、更美观的动画。
 
 ```
 mo.addRectOutline()
@@ -247,53 +247,47 @@ mo.addRectOutline()
   .fadeOut();
 ```
 
-### Post-processing effects
+### 后期处理效果
 
-Effects are off by default. Enable them at the top of your script:
+效果默认关闭。在脚本顶部启用：
 
 ```js
-mo.enableBloom(); // Glow around bright pixels
-mo.addGlitch({ duration: 0.2 }); // Add a short digital glitch burst
+mo.enableBloom(); // 让高亮像素周围产生辉光
+mo.addGlitch({ duration: 0.2 }); // 添加短暂的数码故障效果
 ```
 
-`enableMotionBlur({ samples })` also exists but is only used when exporting.
+`enableMotionBlur({ samples })` 也存在，但仅在导出时生效。
 
-### Fonts and defaults
+### 字体与默认值
 
-Global defaults apply to every object created afterwards:
+全局默认值会作用于之后创建的所有对象：
 
 ```js
-mo.setFont('en,zh'); // Fallback chain, comma separated
+mo.setFont('en,zh'); // 回退链，用逗号分隔
 mo.setFontSize(1.0);
 mo.setLineWidth(0.02);
 mo.setDefaultDuration(0.5);
 mo.setDefaultEase('power2.out');
 ```
 
-Available font names: `en`, `zh`, `condensed`, `math`, `code`, `gdh`, `arcade`, `FiraCode`,
-`SourceHanSansSCBold`, `SourceHanSansSCHeavy`, `FusionPixelFont12px`, `PangMenZhengDaoBiaoTiTi`.
+可用字体名：`en`、`zh`、`condensed`、`math`、`code`、`gdh`、`arcade`、`FiraCode`、
+`SourceHanSansSCBold`、`SourceHanSansSCHeavy`、`FusionPixelFont12px`、`PangMenZhengDaoBiaoTiTi`。
 
-## Upgrading from movy 0.0.17
+## 从 movy 0.0.17 升级
 
-This version upgrades three.js from `0.132` to `0.187` and TypeScript to `5.x`. Most scripts need
-no changes, but these details changed:
+此版本将 three.js 从 `0.132` 升级到 `0.187`，并将 TypeScript 升级到 `5.x`。大多数脚本无需修改，但以下细节有所变化：
 
-- **Lighting.** three.js r155 switched to physically correct lighting by default. movy multiplies
-  built-in light intensity by `PI` so existing scenes keep their previous brightness. If you want
-  physical values, pass `intensity` explicitly and account for the multiplier.
-- **Text outline.** `SVGLoader.pointsToStroke()` now takes `Vector2[]` instead of `Vector3[]`.
-  `addTextOutline()` is unaffected.
-- **SVG loading.** `toShapes()` no longer takes the `ccw` argument. The `ccw` parameter on
-  `addImage()` is accepted but ignored.
-- **`mo.run()` removed.** It was already a no-op.
+- **光照。** three.js r155 默认改用物理正确的光照。movy 将内置光照强度乘以 `PI`，使现有场景保持原有的亮度。如果你需要物理值，请显式传入 `intensity` 并考虑该乘数的影响。
+- **文字轮廓。** `SVGLoader.pointsToStroke()` 现在接收 `Vector2[]` 而不是 `Vector3[]`。`addTextOutline()` 不受影响。
+- **SVG 加载。** `toShapes()` 不再接收 `ccw` 参数。`addImage()` 上的 `ccw` 参数仍会被接受，但会被忽略。
+- **`mo.run()` 已移除。** 它本来就是一个空操作。
 
-## Development
+## 开发
 
 ```bash
 npm install
-npm run build   # production bundles into dist/
-npm run dev     # watch mode + local server on examples
+npm run build   # 生产构建产物输出到 dist/
+npm run dev     # 监听模式 + 在 examples 上启动本地服务器
 ```
 
-The published package includes the prebuilt `dist/` folder. `npm run build` runs automatically
-before `npm publish`.
+发布的包包含预构建的 `dist/` 文件夹。`npm publish` 前会自动运行 `npm run build`。
