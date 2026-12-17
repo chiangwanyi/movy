@@ -9,6 +9,7 @@ import {
   CameraHelper,
   CircleGeometry,
   Color,
+  SRGBColorSpace,
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
@@ -19,7 +20,6 @@ import {
   Float32BufferAttribute,
   FogExp2,
   FrontSide,
-  GridHelper,
   Group,
   HemisphereLight,
   LineBasicMaterial,
@@ -33,7 +33,6 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   Plane,
-  PlaneBufferGeometry,
   PlaneGeometry,
   PointLight,
   Points,
@@ -42,14 +41,13 @@ import {
   Quaternion,
   Scene,
   SphereGeometry,
-  sRGBEncoding,
   Texture,
   TextureLoader,
   TorusGeometry,
   Vector2,
   Vector3,
   VideoTexture,
-  WebGLMultisampleRenderTarget,
+  WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -65,19 +63,28 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js';
-import { radToDeg } from 'three/src/math/MathUtils';
+import { MathUtils } from 'three';
+import type { Object3DEventMap } from 'three';
 import TextMeshObject from './objects/TextMeshObject';
 import './style/player.css';
 import { toThreeColor } from './utils/color';
 import { GlitchPass } from './utils/GlitchPass';
 import { computeAABB } from './utils/math';
-import { OutlinePass } from './utils/OutlinePass.js';
 import { loadSVG } from './utils/svg';
 import { createTexObject } from './utils/tex';
 import { createVideoElement } from './utils/video';
 import WebmMediaRecorder from './utils/WebmMediaRecorder';
 
 const debug = false;
+
+/*
+ * three.js r155 起默认改用物理正确的光照模型（原 `useLegacyLights` 默认值由
+ * true 变为 false），同一 intensity 的等效亮度约为旧版的 1/PI。movy 在
+ * r132 时代固定下来的默认观感是按旧模型调的，这里统一乘 PI 以保持既有
+ * 脚本（含 src/examples 下全部示例）的视觉效果不变。该开关在 r165 之后
+ * 已被 three.js 移除，无法通过渲染器配置还原。
+ */
+const LEGACY_LIGHT_MULTIPLIER = Math.PI;
 
 const DEFAULT_LINE_WIDTH = 0.02;
 const DEFAULT_POINT_SIZE = 0.1;
@@ -113,7 +120,7 @@ interface MovyApp {
   uiRoot: GroupObject;
   uiCamera: Camera;
 
-  renderTarget: WebGLMultisampleRenderTarget;
+  renderTarget: WebGLRenderTarget;
   rng: any;
 
   enableShadow: boolean;
@@ -121,7 +128,6 @@ interface MovyApp {
   bloomPass?: UnrealBloomPass;
   fxaaPass?: ShaderPass;
   glitchPass?: any;
-  outlinePass?: any;
 
   font: string;
   fontSize: number;
@@ -130,8 +136,6 @@ interface MovyApp {
 }
 
 let app: MovyApp;
-
-let gridHelper: GridHelper;
 
 let lastTimestamp: number;
 let timeElapsed = 0;
@@ -156,10 +160,6 @@ function exportVideo({
   exportFileName = name;
 
   promise = promise.then(() => {
-    if (gridHelper !== undefined) {
-      gridHelper.visible = false;
-    }
-
     if (resetTiming) {
       // Reset gsap
       gsap.ticker.remove(gsap.updateRoot);
@@ -179,7 +179,6 @@ function exportVideo({
         motionBlurFrames: motionBlurSamples,
         quality: 100,
         format,
-        workersPath: 'dist/src/',
         timeLimit: 0,
         frameLimit: 0,
         autoSaveTime: 0,
@@ -266,7 +265,6 @@ function createMovyApp(container?: HTMLElement): MovyApp {
   // Create renderer
   const enableShadow = false;
   if (renderer === undefined) {
-    console.log('new webgl renderer');
     renderer = new WebGLRenderer({
       alpha: true,
       antialias: true,
@@ -300,8 +298,9 @@ function createMovyApp(container?: HTMLElement): MovyApp {
 
   // Create multi-sample render target in order to reduce aliasing (better
   // quality than FXAA).
-  const renderTarget = new WebGLMultisampleRenderTarget(renderTargetWidth, renderTargetHeight);
-  renderTarget.samples = 8; // TODO: don't hardcode
+  const renderTarget = new WebGLRenderTarget(renderTargetWidth, renderTargetHeight, {
+    samples: 8,
+  });
 
   const composer = new EffectComposer(renderer, renderTarget);
   composer.setSize(renderTargetWidth, renderTargetHeight);
@@ -325,23 +324,10 @@ function createMovyApp(container?: HTMLElement): MovyApp {
     defaultDuration: 0.5,
     defaultEase: 'power2.out',
     enableShadow,
+    font: 'en,zh',
     fontSize: 1.0,
+    lineWidth: DEFAULT_LINE_WIDTH,
   };
-
-  if (0) {
-    app.outlinePass = new OutlinePass(
-      new Vector2(renderTargetWidth, renderTargetHeight),
-      scene,
-      mainCamera
-    );
-    app.outlinePass.edgeStrength = 10;
-    app.outlinePass.edgeGlow = 0;
-    app.outlinePass.edgeThickness = 1;
-    app.outlinePass.pulsePeriod = 0;
-    app.outlinePass.visibleEdgeColor.set('#ffffff');
-    app.outlinePass.hiddenEdgeColor.set('#ffffff');
-    composer.addPass(app.outlinePass);
-  }
 
   promise = new Promise((resolve, reject) => {
     resolve();
@@ -360,7 +346,6 @@ function animate() {
   {
     // Compute `timeElapsed`. This works for both animation preview and capture.
     if (lastTimestamp === undefined) {
-      console.log('time reset');
       delta = 0.000001;
       lastTimestamp = nowInSecs;
       globalTimeline.seek(0, false);
@@ -515,7 +500,12 @@ function createLine3D(
   const lineColor = new Color(0xffffff);
   const style = SVGLoader.getStrokeStyle(lineWidth, lineColor.getStyle(), 'miter', 'butt', 4);
   // style.strokeLineJoin = "round";
-  const geometry = SVGLoader.pointsToStroke(points, style, 12, 0.001);
+  const geometry = SVGLoader.pointsToStroke(
+    points.map((p) => new Vector2(p.x, p.y)),
+    style,
+    12,
+    0.001
+  );
 
   const material = createMaterial({ color, doubleSided: true });
   const mesh = new Mesh(geometry, material);
@@ -603,7 +593,7 @@ function addDefaultLights({ addDirectionalLight = true } = {}) {
 
     // Create directional light
     if (addDirectionalLight) {
-      const directionalLight = new DirectionalLight(0xffffff, 0.8);
+      const directionalLight = new DirectionalLight(0xffffff, 0.8 * LEGACY_LIGHT_MULTIPLIER);
       directionalLight.position.set(0.3, 1, 0.5);
       if (app.enableShadow) {
         directionalLight.castShadow = true;
@@ -612,7 +602,11 @@ function addDefaultLights({ addDirectionalLight = true } = {}) {
     }
 
     // Create ambient light
-    const hemiLight = new HemisphereLight(0xffffff, 0x3f3f3f, 0.2);
+    const hemiLight = new HemisphereLight(
+      0xffffff,
+      0x3f3f3f,
+      0.2 * LEGACY_LIGHT_MULTIPLIER
+    );
     app.lightGroup.add(hemiLight);
   }
 }
@@ -624,7 +618,7 @@ export function addDirectionalLight({
 }: { dir?: [number, number, number]; intensity?: number; color?: string | number } = {}) {
   addDefaultLights({ addDirectionalLight: false });
 
-  const light = new DirectionalLight(color, intensity);
+  const light = new DirectionalLight(color, intensity * LEGACY_LIGHT_MULTIPLIER);
   light.position.set(-dir[0], -dir[1], -dir[2]);
   app.lightGroup.add(light);
 }
@@ -636,7 +630,7 @@ export function addPointLight({
 }: { pos?: [number, number, number?]; intensity?: number; color?: string | number } = {}) {
   addDefaultLights({ addDirectionalLight: false });
 
-  const light = new PointLight(color, intensity);
+  const light = new PointLight(color, intensity * LEGACY_LIGHT_MULTIPLIER);
   light.position.set(pos[0], pos[1], pos[2] || 0);
   app.lightGroup.add(light);
 }
@@ -713,7 +707,6 @@ export function addGlitch({ duration = 0.2, t }: AnimationParameters = {}) {
 
     if (app.composer.passes.indexOf(app.glitchPass) === -1) {
       app.composer.insertPass(app.glitchPass, 0);
-      console.log('add glitch pass');
     }
 
     const tl = gsap.timeline();
@@ -723,33 +716,13 @@ export function addGlitch({ duration = 0.2, t }: AnimationParameters = {}) {
   });
 }
 
-/**
- * @deprecated No need to manually call run().
- */
-export function run() {}
-
 // Start animation
 requestAnimationFrame(animate);
 
 const startAnimation = () => {
-  console.log('start animation');
   // Always Add 0.5s to the end of animation to avoid zero-length video.
   if (mainTimeline.duration() < Number.EPSILON) {
     mainTimeline.set({}, {}, '+=0.5');
-  }
-
-  console.log(`Animation started: duration: ${globalTimeline.duration()}`);
-
-  if (0) {
-    // Grid helper
-    const size = 20;
-    const divisions = 20;
-    const colorCenterLine = '#008800';
-    const colorGrid = '#888888';
-
-    gridHelper = new GridHelper(size, divisions, new Color(colorCenterLine), new Color(colorGrid));
-    gridHelper.rotation.x = Math.PI / 2;
-    app.scene.add(gridHelper);
   }
 
   globalTimeline.play(0, false);
@@ -1083,10 +1056,10 @@ function updateLinePoints(verts: Vector3[], geometry: LineGeometry, progress = 1
   geometry.setPositions(vertexBuffer);
 }
 
-function addTransformControl(object: Object3D<Event>) {
+function addTransformControl(object: Object3D<Object3DEventMap>) {
   const control = new TransformControls(app.mainCamera, renderer.domElement);
   control.attach(object);
-  app.scene.add(control);
+  app.scene.add(control.getHelper());
   control.addEventListener('mouseUp', () => {
     const p = object.position;
     const clipboard = `x: ${p.x.toFixed(4)}, y: ${p.y.toFixed(4)}, z: ${p.z.toFixed(4)}`;
@@ -1608,7 +1581,7 @@ class SceneObject {
           texture.minFilter = NearestFilter;
         }
 
-        texture.encoding = sRGBEncoding;
+        texture.colorSpace = SRGBColorSpace;
         texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
         const material = new MeshBasicMaterial({
@@ -1619,8 +1592,9 @@ class SceneObject {
           color: toThreeColor(color),
         });
 
-        const aspect = texture.image.width / texture.image.height;
-        const geometry = new PlaneBufferGeometry(
+        const image = texture.image as { width: number; height: number };
+        const aspect = image.width / image.height;
+        const geometry = new PlaneGeometry(
           aspect > 1 ? aspect : 1,
           aspect > 1 ? 1 : 1 / aspect
         );
@@ -1641,7 +1615,7 @@ class SceneObject {
     promise = promise.then(async () => {
       const video = await createVideoElement(file);
       const texture = new VideoTexture(video);
-      texture.encoding = sRGBEncoding;
+      texture.colorSpace = SRGBColorSpace;
       const material = createMaterial(params);
 
       if (!(material instanceof MeshBasicMaterial)) {
@@ -1650,8 +1624,7 @@ class SceneObject {
       material.map = texture;
 
       const aspect = video.videoWidth / video.videoHeight;
-      console.log(aspect);
-      const geometry = new PlaneBufferGeometry(
+      const geometry = new PlaneGeometry(
         aspect > 1 ? aspect : 1,
         aspect > 1 ? 1 : 1 / aspect
       );
@@ -1774,9 +1747,9 @@ class SceneObject {
       obj.arrowEnd = obj.addCone({
         scale: arrowSize,
         position: [to.x, to.y, to.z],
-        rx: radToDeg(eular.x) + 360,
-        ry: radToDeg(eular.y) + 360,
-        rz: radToDeg(eular.z) + 360,
+        rx: MathUtils.radToDeg(eular.x) + 360,
+        ry: MathUtils.radToDeg(eular.y) + 360,
+        rz: MathUtils.radToDeg(eular.z) + 360,
         lighting: false,
         color,
       });
@@ -1822,9 +1795,9 @@ class SceneObject {
       obj.arrowEnd = obj.addCone({
         scale: arrowSize,
         position: [lastVertex.x, lastVertex.y, lastVertex.z],
-        rx: radToDeg(eular.x) + 360,
-        ry: radToDeg(eular.y) + 360,
-        rz: radToDeg(eular.z) + 360,
+        rx: MathUtils.radToDeg(eular.x) + 360,
+        ry: MathUtils.radToDeg(eular.y) + 360,
+        rz: MathUtils.radToDeg(eular.z) + 360,
         lighting: false,
         color: params.color,
       });
@@ -2116,9 +2089,6 @@ class SceneObject {
       textObject.setText(text, true);
 
       obj.object3D = textObject;
-      if (app.outlinePass) {
-        app.outlinePass.selectedObjects.push(textObject);
-      }
 
       updateTransform(obj.object3D, params);
       addObjectToScene(obj.object3D, obj.parent.object3D);
@@ -2191,9 +2161,6 @@ class SceneObject {
       });
       updateTransform(texObject, params);
       obj.object3D = texObject;
-      if (app.outlinePass) {
-        app.outlinePass.selectedObjects.push(texObject);
-      }
 
       addObjectToScene(obj.object3D, obj.parent.object3D);
     });
@@ -3656,7 +3623,7 @@ function _addPanoramicSkybox(file: string) {
     geometry.scale(-1, 1, 1);
 
     const texture = new TextureLoader().load(file);
-    texture.encoding = sRGBEncoding;
+    texture.colorSpace = SRGBColorSpace;
     const material = new MeshBasicMaterial({ map: texture });
     const skySphere = new Mesh(geometry, material);
     app.scene.add(skySphere);
@@ -4213,7 +4180,7 @@ class GeometryObject extends SceneObject {
     console.assert(this.geometry);
     if (!this.points) {
       this.points = [];
-      const positions = this.geometry.getAttribute('position').array as number[];
+      const positions = this.geometry.getAttribute('position').array as unknown as number[];
       for (let i = 0; i < positions.length; i += 3) {
         this.points.push([positions[i], positions[i + 1], positions[i + 2]]);
       }

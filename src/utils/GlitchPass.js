@@ -17,11 +17,11 @@
 import {
   DataTexture,
   FloatType,
-  Math as _Math,
+  MathUtils as _Math,
   Mesh,
   OrthographicCamera,
-  PlaneBufferGeometry,
-  RGBFormat,
+  PlaneGeometry,
+  RGBAFormat,
   Scene,
   ShaderMaterial,
   UniformsUtils,
@@ -111,7 +111,7 @@ var GlitchPass = function (dt_size) {
   });
   this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   this.scene = new Scene();
-  this.quad = new Mesh(new PlaneBufferGeometry(2, 2), null);
+  this.quad = new Mesh(new PlaneGeometry(2, 2), null);
   this.quad.frustumCulled = false; // Avoid getting clipped
   this.scene.add(this.quad);
   this.factor = 0;
@@ -169,7 +169,7 @@ GlitchPass.prototype = Object.assign(Object.create(Pass.prototype), {
       data_arr,
       dt_size,
       dt_size,
-      RGBFormat,
+      RGBAFormat,
       FloatType
     );
     texture.needsUpdate = true;

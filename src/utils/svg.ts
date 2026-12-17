@@ -21,11 +21,11 @@ function createSVGObject(svgResult: SVGResult, params: SVGParameters = {}) {
       transparent: params.opacity !== undefined && params.opacity < 1,
     });
 
-    const shapes = path.toShapes(params.ccw !== undefined ? params.ccw : true);
-    const geometry = new THREE.ShapeBufferGeometry(shapes);
+    const shapes = path.toShapes();
+    const geometry = new THREE.ShapeGeometry(shapes);
     const mesh = new THREE.Mesh(geometry, material);
 
-    let name = path.userData.node.id as string;
+    let name = (path.userData?.node as SVGElement)?.id ?? '';
     mesh.name = name;
 
     {

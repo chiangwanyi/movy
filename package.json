@@ -5,7 +5,15 @@
   },
   "name": "movy",
   "version": "0.0.17",
+  "description": "An intuitive animation engine for creating explanatory videos.",
   "main": "dist/movy.js",
+  "types": "dist/movy.d.ts",
+  "files": [
+    "bin",
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
   "license": "MIT",
   "dependencies": {
     "live-server": "^1.1.0",
@@ -17,8 +25,12 @@
   "scripts": {
     "dev": "concurrently \"webpack --watch --mode=development\" \"node bin/movy.js\"",
     "build": "webpack --mode=production",
-    "lint": "eslint --ext .js bin/ src/editor.jsx webpack.config.js --fix",
-    "watch": "webpack --watch --mode=development"
+    "lint": "eslint --ext .js,.ts,.tsx bin/ src/ webpack.config.js --fix",
+    "watch": "webpack --watch --mode=development",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=14"
   },
   "repository": {
     "type": "git",
@@ -30,7 +42,9 @@
     "@babel/preset-react": "^7.16.7",
     "@codemirror/lang-javascript": "^0.19.7",
     "@types/diff": "^5.0.2",
-    "@types/three": "^0.132.1",
+    "@types/react": "^17.0.95",
+    "@types/react-dom": "^17.0.26",
+    "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^5.12.1",
     "@typescript-eslint/parser": "^5.12.1",
     "@uiw/react-codemirror": "^4.5.1",
@@ -59,9 +73,9 @@
     "react-dom": "^17.0.2",
     "seedrandom": "^3.0.5",
     "style-loader": "^3.3.1",
-    "three": "^0.132.2",
+    "three": "^0.187.0",
     "ts-loader": "^8.2.0",
-    "typescript": "^4.2.4",
+    "typescript": "^5.9.3",
     "webpack": "^5.102.0",
     "webpack-cli": "^6.0.1",
     "webpack-dev-server": "^5.2.2"

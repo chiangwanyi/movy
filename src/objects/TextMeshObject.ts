@@ -3,17 +3,17 @@ import {
   Color,
   DoubleSide,
   ExtrudeGeometry,
-  Font,
-  FontLoader,
   Group,
   Material,
   Mesh,
   MeshBasicMaterial,
-  ShapeBufferGeometry,
+  ShapeGeometry,
+  Vector2,
   Vector3,
 } from 'three';
+import { Font, FontLoader } from 'three/examples/jsm/loaders/FontLoader';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader';
-import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils';
 
 const fontLoader = new FontLoader();
 
@@ -134,7 +134,7 @@ export default class TextMeshObject extends Group {
       const letterPosX: number[] = [];
       let minY = Number.MAX_VALUE;
       let maxY = Number.MIN_VALUE;
-      const geometries: ShapeBufferGeometry[] = [];
+      const geometries: BufferGeometry[] = [];
       for (const [i, char] of [...this.text].entries()) {
         if (char === ' ') {
           totalWidth += this.fontSize * 0.5;
@@ -186,14 +186,14 @@ export default class TextMeshObject extends Group {
             for (const shape of shapes) {
               const points = shape.getPoints();
               const geom = SVGLoader.pointsToStroke(
-                points.map((v) => new Vector3(v.x, v.y)),
+                points.map((v: Vector2) => new Vector2(v.x, v.y)),
                 style
               );
               geoms.push(geom);
             }
-            geometry = geoms.length > 1 ? mergeBufferGeometries(geoms) : geoms[0];
+            geometry = geoms.length > 1 ? mergeGeometries(geoms) : geoms[0];
           } else {
-            geometry = new ShapeBufferGeometry(shapes);
+            geometry = new ShapeGeometry(shapes);
           }
 
           geometry.computeBoundingBox();

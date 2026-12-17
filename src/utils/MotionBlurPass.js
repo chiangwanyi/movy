@@ -76,7 +76,7 @@ export function MotionBlurPass ( scene, camera, options = {} ) {
 		new THREE.WebGLRenderTarget( 256, 256, {
 			minFilter: THREE.LinearFilter,
 			magFilter: THREE.LinearFilter,
-			format: THREE.RGBFormat,
+			format: THREE.RGBAFormat,
 			type: THREE.HalfFloatType
 		} );
 	this._velocityBuffer.texture.name = "MotionBlurPass.Velocity";
@@ -92,7 +92,7 @@ export function MotionBlurPass ( scene, camera, options = {} ) {
 	this._compositeCamera = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
 	this._compositeScene = new THREE.Scene();
 
-	this._quad = new THREE.Mesh( new THREE.PlaneBufferGeometry( 2, 2 ), this._compositeMaterial );
+	this._quad = new THREE.Mesh( new THREE.PlaneGeometry( 2, 2 ), this._compositeMaterial );
 	this._quad.frustumCulled = false;
 	this._compositeScene.add( this._quad );
 

@@ -6,7 +6,7 @@
 
 ## Getting Started
 
-> Make sure you have [node.js (version >= 12)](https://nodejs.org/en/download/) installed on your computer.
+> Make sure you have [node.js (version >= 14)](https://nodejs.org/en/download/) installed on your computer.
 
 1. Install **movy.js** by: `npm i movy@latest -g`
 2. Run `movy` to open a list of examples (example animations are located in the `movy/examples` folder):
@@ -246,3 +246,54 @@ mo.addRectOutline()
   .moveTo({ rz: Math.PI * 4, duration: 2 })
   .fadeOut();
 ```
+
+### Post-processing effects
+
+Effects are off by default. Enable them at the top of your script:
+
+```js
+mo.enableBloom(); // Glow around bright pixels
+mo.addGlitch({ duration: 0.2 }); // Add a short digital glitch burst
+```
+
+`enableMotionBlur({ samples })` also exists but is only used when exporting.
+
+### Fonts and defaults
+
+Global defaults apply to every object created afterwards:
+
+```js
+mo.setFont('en,zh'); // Fallback chain, comma separated
+mo.setFontSize(1.0);
+mo.setLineWidth(0.02);
+mo.setDefaultDuration(0.5);
+mo.setDefaultEase('power2.out');
+```
+
+Available font names: `en`, `zh`, `condensed`, `math`, `code`, `gdh`, `arcade`, `FiraCode`,
+`SourceHanSansSCBold`, `SourceHanSansSCHeavy`, `FusionPixelFont12px`, `PangMenZhengDaoBiaoTiTi`.
+
+## Upgrading from movy 0.0.17
+
+This version upgrades three.js from `0.132` to `0.187` and TypeScript to `5.x`. Most scripts need
+no changes, but these details changed:
+
+- **Lighting.** three.js r155 switched to physically correct lighting by default. movy multiplies
+  built-in light intensity by `PI` so existing scenes keep their previous brightness. If you want
+  physical values, pass `intensity` explicitly and account for the multiplier.
+- **Text outline.** `SVGLoader.pointsToStroke()` now takes `Vector2[]` instead of `Vector3[]`.
+  `addTextOutline()` is unaffected.
+- **SVG loading.** `toShapes()` no longer takes the `ccw` argument. The `ccw` parameter on
+  `addImage()` is accepted but ignored.
+- **`mo.run()` removed.** It was already a no-op.
+
+## Development
+
+```bash
+npm install
+npm run build   # production bundles into dist/
+npm run dev     # watch mode + local server on examples
+```
+
+The published package includes the prebuilt `dist/` folder. `npm run build` runs automatically
+before `npm publish`.
