@@ -45,7 +45,7 @@
       class="pure-g"
       :style="{
         position: 'absolute',
-        top: 36,
+        top: '36px',
         bottom: 0,
         width: '100%',
       }"
