@@ -683,7 +683,7 @@ import type {
   Timeline as TimelineData,
   TimelineClip,
   TimelineClipCategory,
-} from './movy/core';
+} from './core';
 
 /* ------------------------------- URL 小工具 ------------------------------- */
 
