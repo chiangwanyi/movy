@@ -3,6 +3,7 @@ import { Mesh, PlaneGeometry } from 'three';
 import TextMeshObject from '../../objects/TextMeshObject';
 import { createMaterial, createTextTransformAnimation } from '../helpers';
 import { app, enqueue, mainTimeline } from '../state';
+import { tagAnimation } from '../timeline';
 import type { AnimationParameters, ChangeTextParameters, TransformTexParameters, TypeTextParameters } from '../types';
 import { GroupObject } from './GroupObject';
 import { creators } from './registry';
@@ -19,7 +20,7 @@ export class TextObject extends GroupObject {
       } = params;
 
       const data = { val: from };
-      mainTimeline.to(
+      const tween = mainTimeline.to(
         data,
         {
           val: to,
@@ -32,6 +33,7 @@ export class TextObject extends GroupObject {
         },
         t
       );
+      tagAnimation(tween, { owner: this, name: '文字内容' });
     });
     return this;
   }
@@ -123,7 +125,7 @@ export class TextObject extends GroupObject {
   setText(text: string, params: AnimationParameters = {}) {
     enqueue(async () => {
       const { t, duration = 0.001 } = params;
-      mainTimeline.set(
+      const tween = mainTimeline.set(
         {},
         {
           onComplete: () => {
@@ -134,6 +136,7 @@ export class TextObject extends GroupObject {
         },
         t
       );
+      tagAnimation(tween, { owner: this, name: '设置文本' });
     });
   }
 }

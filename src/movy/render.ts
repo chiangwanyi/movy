@@ -19,7 +19,7 @@ import { GroupObject } from './objects';
 import {
   app,
   DEFAULT_LINE_WIDTH,
-  getTimeline,
+  framerate,
   globalTimeline,
   mainTimeline,
   renderer,
@@ -32,6 +32,7 @@ import {
   viewportHeight,
   type MovyApp,
 } from './state';
+import { getTimeline } from './timeline';
 
 export function renderScene() {
   if (app.scene) {
@@ -176,6 +177,52 @@ export function createMovyApp(container?: HTMLElement): MovyApp {
   return newApp;
 }
 
+export function isTimelinePlaying() {
+  return !globalTimeline.paused() && globalTimeline.isActive();
+}
+
+function postPlaybackState() {
+  window.parent.postMessage(
+    {
+      type: 'playbackState',
+      playing: isTimelinePlaying(),
+      position: globalTimeline.time(),
+      duration: globalTimeline.duration(),
+      frameRate: framerate,
+    },
+    '*'
+  );
+}
+
+/** 播放（若已在末尾则从头开始）。编辑器播放按钮/空格键调用。 */
+export function playTimeline() {
+  const duration = globalTimeline.duration();
+  if (duration > 0 && globalTimeline.time() >= duration - 1e-4) {
+    globalTimeline.seek(0, false);
+  }
+  globalTimeline.play();
+  postPlaybackState();
+}
+
+/** 暂停在当前帧。 */
+export function pauseTimeline() {
+  globalTimeline.pause();
+  postPlaybackState();
+}
+
+/** 按帧步进（正数下一帧，负数上一帧），并保持暂停。 */
+export function stepTimeline(frames: number) {
+  const fps = Math.max(1, framerate);
+  const duration = globalTimeline.duration();
+  const currentFrame = Math.round(globalTimeline.time() * fps);
+  const target = Math.min(duration, Math.max(0, (currentFrame + frames) / fps));
+  globalTimeline.pause();
+  globalTimeline.seek(target, false);
+  postPlaybackState();
+}
+
+let lastPlaying: boolean | undefined;
+
 export function animate() {
   const nowInSecs = Date.now() / 1000;
 
@@ -203,6 +250,13 @@ export function animate() {
 
   gsap.updateRoot(runtime.timeElapsed);
 
+  // 播放完成/暂停状态变化时同步给父窗口（onUpdate 只负责位置）。
+  const playing = isTimelinePlaying();
+  if (lastPlaying !== undefined && playing !== lastPlaying) {
+    postPlaybackState();
+  }
+  lastPlaying = playing;
+
   renderScene();
 }
 
@@ -213,6 +267,7 @@ export const startAnimation = () => {
   }
 
   globalTimeline.play(0, false);
+  lastPlaying = isTimelinePlaying();
 
   globalTimeline.eventCallback('onUpdate', () => {
     window.parent.postMessage(
@@ -229,9 +284,11 @@ export const startAnimation = () => {
       type: 'scriptLoaded',
       timeline: getTimeline(),
       aspect: renderTargetWidth / renderTargetHeight,
+      playing: isTimelinePlaying(),
     },
     '*'
   );
+  postPlaybackState();
 };
 
 export function usePerspectiveCamera() {

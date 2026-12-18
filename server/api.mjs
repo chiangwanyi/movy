@@ -29,6 +29,38 @@ export function safeName(name) {
   return n;
 }
 
+// 实例/文件夹名允许中文、空格等常见字符，但拒绝路径分隔符、控制字符和 Windows 保留名。
+const RESERVED_WIN_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+export function safeSegment(name, max = 80) {
+  const n = String(name == null ? '' : name).trim();
+  if (!n || n.length > max) return null;
+  if (n === '.' || n === '..' || n.includes('..')) return null;
+  if (/[. ]$/.test(n)) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}._\- ]*$/u.test(n)) return null;
+  if (RESERVED_WIN_NAMES.test(n)) return null;
+  return n;
+}
+
+function safeInstanceName(name) {
+  return safeSegment(String(name == null ? '' : name).trim().replace(/\.js$/i, ''));
+}
+
+// 把 "a/b" 这样的相对目录规范化为安全形式；非法时返回 null。
+function normalizeFolder(folder) {
+  if (folder === undefined || folder === null || folder === '') return '';
+  if (typeof folder !== 'string') return null;
+  const parts = folder.replace(/\\/g, '/').split('/').filter(Boolean);
+  const out = [];
+  for (const part of parts) {
+    if (part === '.' || part === '..') return null;
+    const segment = safeSegment(part);
+    if (!segment) return null;
+    out.push(segment);
+  }
+  return out.join('/');
+}
+
 function send(res, status, data) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -102,6 +134,28 @@ export function createApi({ root = REPO_ROOT, exportDir, instanceDirs = [] }) {
     return out;
   }
 
+  // 空文件夹也要出现在项目树里，所以单独返回目录列表（相对项目根的路径）。
+  function listFolders(dirPath, rel = '', out = []) {
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      out.push(childRel);
+      listFolders(path.join(dirPath, entry.name), childRel, out);
+    }
+    return out;
+  }
+
+  function pickWriteDir(root) {
+    if (!writeDirs.length) return null;
+    if (root === undefined || root === null || root === '') return writeDir;
+    const abs = path.resolve(String(root));
+    return writeDirs.find((d) => d.path === abs) || null;
+  }
+
+  function existsInAnyDir(rel) {
+    return dirs.some((d) => fs.existsSync(path.resolve(d.path, rel)));
+  }
+
   function makeInfo(d, rel, stat) {
     return {
       folder: d.path,
@@ -162,31 +216,125 @@ export function createApi({ root = REPO_ROOT, exportDir, instanceDirs = [] }) {
           items.push(...listDir(d.path, '', d));
         }
         items.sort((a, b) => Number(a.readonly) - Number(b.readonly) || b.mtime - a.mtime);
-        send(res, 200, { dirs: dirs.map((d) => ({ label: d.label, readonly: d.readonly })), items });
+        const folders = [];
+        for (const d of dirs) {
+          if (!fs.existsSync(d.path)) continue;
+          for (const rel of listFolders(d.path)) {
+            folders.push({ folder: d.path, path: rel });
+          }
+        }
+        send(res, 200, {
+          dirs: dirs.map((d, id) => ({
+            id,
+            label: d.label,
+            readonly: d.readonly,
+            path: d.path,
+            writable: !d.readonly,
+          })),
+          items,
+          folders,
+          writeRoot: writeDir ? writeDir.path : null,
+          writeRoots: writeDirs.map((d) => d.path),
+        });
         return true;
       }
 
       if (pathname === '/api/instances' && method === 'POST') {
-        if (!writeDir) {
+        if (!writeDirs.length) {
           send(res, 403, { error: '没有可写实例目录：用 movy <你的场景.js> 启动，会在该文件所在目录管理实例' });
           return true;
         }
         const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-        const name = safeName(body.name);
+        const name = safeInstanceName(body.name);
         if (!name) {
-          send(res, 400, { error: '名称只能包含字母、数字、点、下划线和短横线（1-80 个字符）' });
+          send(res, 400, { error: '名称只能包含文字、数字、点、下划线和短横线（1-80 个字符）' });
           return true;
         }
-        const abs = path.join(writeDir.path, `${name}.js`);
-        if (dirs.some((d) => fs.existsSync(path.join(d.path, `${name}.js`)))) {
-          send(res, 409, { error: `实例 ${name} 已存在` });
+        const folder = normalizeFolder(body.folder);
+        if (folder === null) {
+          send(res, 400, { error: '文件夹路径不合法' });
           return true;
         }
+        const targetDir = pickWriteDir(body.root);
+        if (!targetDir) {
+          send(res, 403, { error: '没有权限在该目录新建实例' });
+          return true;
+        }
+        const rel = folder ? `${folder}/${name}.js` : `${name}.js`;
+        const abs = path.resolve(targetDir.path, rel);
+        if (!abs.startsWith(targetDir.path + path.sep)) {
+          send(res, 400, { error: '路径不合法' });
+          return true;
+        }
+        if (existsInAnyDir(rel)) {
+          send(res, 409, { error: `实例 ${name}.js 已存在` });
+          return true;
+        }
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
         const content =
           body.content ||
           `import * as mo from 'movy';\n\nmo.addText('Hello, Movy!', {\n  scale: 0.8,\n  color: 'yellow',\n}).grow();\n`;
         fs.writeFileSync(abs, content, 'utf8');
-        send(res, 201, makeInfo(writeDir, `${name}.js`, fs.statSync(abs)));
+        send(res, 201, makeInfo(targetDir, rel, fs.statSync(abs)));
+        return true;
+      }
+
+      // ---- folders ----
+      if (pathname === '/api/folders' && method === 'POST') {
+        if (!writeDirs.length) {
+          send(res, 403, { error: '没有可写实例目录' });
+          return true;
+        }
+        const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+        const name = safeSegment(body.name);
+        if (!name) {
+          send(res, 400, { error: '文件夹名只能包含文字、数字、点、下划线和短横线（1-80 个字符）' });
+          return true;
+        }
+        const parent = normalizeFolder(body.folder);
+        if (parent === null) {
+          send(res, 400, { error: '文件夹路径不合法' });
+          return true;
+        }
+        const targetDir = pickWriteDir(body.root);
+        if (!targetDir) {
+          send(res, 403, { error: '没有权限在该目录新建文件夹' });
+          return true;
+        }
+        const rel = parent ? `${parent}/${name}` : name;
+        const abs = path.resolve(targetDir.path, rel);
+        if (!abs.startsWith(targetDir.path + path.sep)) {
+          send(res, 400, { error: '路径不合法' });
+          return true;
+        }
+        if (fs.existsSync(abs)) {
+          send(res, 409, { error: `文件夹 ${rel} 已存在` });
+          return true;
+        }
+        fs.mkdirSync(abs, { recursive: true });
+        send(res, 201, { folder: targetDir.path, path: rel, name });
+        return true;
+      }
+
+      const folderMatch = pathname.match(/^\/api\/folders\/(.+)$/);
+      if (folderMatch && method === 'DELETE') {
+        const rel = normalizeFolder(decodeURIComponent(folderMatch[1]));
+        if (!rel) {
+          send(res, 400, { error: '文件夹路径不合法' });
+          return true;
+        }
+        const rootParam = url.searchParams.get('root');
+        const roots = rootParam ? [pickWriteDir(rootParam)].filter(Boolean) : writeDirs;
+        for (const d of roots) {
+          const abs = path.resolve(d.path, rel);
+          if (!abs.startsWith(d.path + path.sep)) continue;
+          if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) {
+            fs.rmSync(abs, { recursive: true, force: true });
+            send(res, 200, { ok: true });
+            return true;
+          }
+        }
+        send(res, 404, { error: '文件夹不存在或不可删除' });
         return true;
       }
 

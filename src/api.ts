@@ -8,6 +8,27 @@ export interface InstanceInfo {
   size: number;
 }
 
+export interface InstanceDirInfo {
+  id: number;
+  label: string;
+  readonly: boolean;
+  path: string;
+  writable: boolean;
+}
+
+export interface InstanceFolderInfo {
+  folder: string;
+  path: string;
+}
+
+export interface InstancesPayload {
+  dirs: InstanceDirInfo[];
+  items: InstanceInfo[];
+  folders: InstanceFolderInfo[];
+  writeRoot: string | null;
+  writeRoots: string[];
+}
+
 export interface ExportInfo {
   name: string;
   format: 'webm' | 'png';
@@ -29,18 +50,58 @@ async function json<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function listInstances(): Promise<InstanceInfo[]> {
-  return json<{ items: InstanceInfo[] }>(await fetch('/api/instances')).then((d) => d.items);
+export async function listInstances(): Promise<InstancesPayload> {
+  const data = await json<Partial<InstancesPayload>>(await fetch('/api/instances'));
+  return {
+    dirs: data.dirs || [],
+    items: data.items || [],
+    folders: data.folders || [],
+    writeRoot: data.writeRoot || null,
+    writeRoots: data.writeRoots || [],
+  };
 }
 
-export async function createInstance(name: string): Promise<InstanceInfo> {
+export interface CreateOptions {
+  folder?: string;
+  root?: string;
+  content?: string;
+}
+
+export async function createInstance(name: string, options: CreateOptions = {}): Promise<InstanceInfo> {
   return json<InstanceInfo>(
     await fetch('/api/instances', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({
+        name,
+        folder: options.folder || '',
+        root: options.root || undefined,
+        content: options.content,
+      }),
     })
   );
+}
+
+export async function createFolder(
+  name: string,
+  options: CreateOptions = {}
+): Promise<InstanceFolderInfo> {
+  return json<InstanceFolderInfo>(
+    await fetch('/api/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        folder: options.folder || '',
+        root: options.root || undefined,
+      }),
+    })
+  );
+}
+
+export async function deleteFolder(path: string, root?: string): Promise<void> {
+  const q = root ? `?root=${encodeURIComponent(root)}` : '';
+  await json(await fetch(`/api/folders/${encodeURIComponent(path)}${q}`, { method: 'DELETE' }));
 }
 
 export async function readInstance(path: string): Promise<InstanceInfo & { content: string }> {

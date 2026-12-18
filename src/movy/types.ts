@@ -237,10 +237,46 @@ export interface DollyZoomParameters extends AnimationParameters {
   fov?: number;
 }
 
+export type TimelineClipCategory =
+  | 'transform'
+  | 'position'
+  | 'rotation'
+  | 'scale'
+  | 'opacity'
+  | 'visibility'
+  | 'text'
+  | 'color'
+  | 'camera'
+  | 'effect'
+  | 'wait'
+  | 'other';
+
+export interface TimelineClip {
+  id: string;
+  trackId: string;
+  /** 剪辑显示名，如“位置”“透明度”“文字内容”。 */
+  name: string;
+  category: TimelineClipCategory;
+  /** 相对主时间轴的绝对起点（秒）。 */
+  start: number;
+  /** 绝对时长（秒）。 */
+  duration: number;
+}
+
+export interface TimelineTrack {
+  id: string;
+  /** 轨道所属对象的名字，如“文本 Hello”“相机”“场景”。 */
+  label: string;
+  /** text / group / line / geometry / camera / effects / scene / other */
+  kind: string;
+  /** 场景中的创建顺序，用于稳定排序。 */
+  order: number;
+}
+
 export interface Timeline {
-  animations: {
-    t: number;
-  }[];
+  clips: TimelineClip[];
+  tracks: TimelineTrack[];
   markers: Marker[];
   duration: number;
+  frameRate: number;
 }

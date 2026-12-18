@@ -84,6 +84,21 @@ import { SceneObject } from './SceneObject';
 import type { TexObject } from './TexObject';
 import type { TextObject } from './TextObject';
 
+// 时间轴轨道名：文本用内容摘要，图片/视频用文件名，其余保留“类型 + 序号”。
+function setContentLabel(obj: SceneObject, content: string) {
+  const text = String(content == null ? '' : content).replace(/\s+/g, ' ').trim();
+  if (!text) return;
+  const short = text.length > 22 ? `${text.slice(0, 22)}…` : text;
+  obj.label = short;
+}
+
+function baseName(file: string) {
+  return String(file || '')
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .pop();
+}
+
 export const sceneObjectShapes = {
   addGroup(this: SceneObject, params: AddGroupParameters = {}) {
     return new creators.GroupObject(params.parent || this, params);
@@ -435,6 +450,7 @@ export const sceneObjectShapes = {
 
   addImage(this: SceneObject, file: string, params: AddImageParameters = {}): SceneObject {
     const obj = new SceneObject(params.parent || this);
+    setContentLabel(obj, baseName(file));
 
     const { color, ccw } = params;
 
@@ -482,6 +498,7 @@ export const sceneObjectShapes = {
 
   addVideo(this: SceneObject, file: string, params: AddObjectParameters = {}): SceneObject {
     const obj = new SceneObject(params.parent || this);
+    setContentLabel(obj, baseName(file));
 
     enqueue(async () => {
       const video = await createVideoElement(file);
@@ -934,6 +951,7 @@ export const sceneObjectShapes = {
 
   addText(this: SceneObject, text: string, params: AddTextParameters = {}): TextObject {
     const obj = new creators.TextObject(params.parent || this);
+    setContentLabel(obj, text);
 
     enqueue(async () => {
       const material = createMaterial({ ...params, doubleSided: true });
@@ -959,6 +977,7 @@ export const sceneObjectShapes = {
 
   addText3D(this: SceneObject, text: string, params: AddText3DParameters = {}): TextObject {
     const obj = new creators.TextObject(params.parent || this);
+    setContentLabel(obj, text);
 
     enqueue(async () => {
       const material = createMaterial({
@@ -988,6 +1007,7 @@ export const sceneObjectShapes = {
   addTextOutline(this: SceneObject, text: string, params: AddTextOutlineParameters = {}): TextObject {
     const { lineWidth = app.lineWidth || DEFAULT_LINE_WIDTH } = params;
     const obj = new creators.TextObject(params.parent || this);
+    setContentLabel(obj, text);
 
     enqueue(async () => {
       const material = createMaterial({ ...params, doubleSided: true });
@@ -1014,6 +1034,7 @@ export const sceneObjectShapes = {
   addTex(this: SceneObject, tex: string, params: AddTextParameters = {}): TexObject {
     const obj = new creators.TexObject(params.parent || this);
     obj._initParams = params;
+    setContentLabel(obj, tex.replace(/^\$+|\$+$/g, ''));
 
     enqueue(async () => {
       const texObject = await createTexObject(tex, {

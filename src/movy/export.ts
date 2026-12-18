@@ -3,7 +3,7 @@ import WebmMediaRecorder from '../utils/WebmMediaRecorder';
 import PngTarExporter from '../utils/PngTarExporter';
 import FrameBlender from '../utils/FrameBlender';
 import { downloadBlob } from '../utils/download';
-import { renderScene } from './render';
+import { pauseTimeline, playTimeline, renderScene, stepTimeline } from './render';
 import {
   framerate,
   getMarkers,
@@ -168,11 +168,19 @@ window.addEventListener('message', (event) => {
 
   if (event.data.type === 'seek') {
     seek(event.data.position);
+  } else if (event.data.type === 'play') {
+    playTimeline();
+  } else if (event.data.type === 'pause') {
+    pauseTimeline();
+  } else if (event.data.type === 'step') {
+    stepTimeline(Number(event.data.frames) || 0);
   } else if (event.data.type === 'exportVideo') {
     exportVideo({ name: event.data.name, format: event.data.format });
   }
 });
 
 function seek(t: number) {
-  globalTimeline.seek(t, false);
+  const duration = globalTimeline.duration();
+  const target = Math.min(duration, Math.max(0, Number(t) || 0));
+  globalTimeline.seek(target, false);
 }

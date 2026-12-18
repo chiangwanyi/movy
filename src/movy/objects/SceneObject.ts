@@ -14,12 +14,36 @@ import { applyMixin } from './registry';
 import { sceneObjectAnimations, type SceneObjectAnimations } from './SceneObjectAnimations';
 import { sceneObjectShapes, type SceneObjectShapes } from './SceneObjectShapes';
 
+const SCENE_OBJECT_KINDS: Record<string, string> = {
+  SceneObject: '图形',
+  GroupObject: '分组',
+  TextObject: '文本',
+  LineObject: '线条',
+  GeometryObject: '几何',
+  TexObject: '公式',
+  Axes3DObject: '坐标轴',
+  FrustumObject: '视锥',
+};
+
 export class SceneObject {
+  static nextId = 0;
+
+  readonly id: number;
+  /** 对象类型（中文短名），用于时间轴轨道图标/颜色。 */
+  readonly kind: string;
+  /** 时间轴轨道显示名，默认“类型 + 序号”，文本/图片对象会覆盖成内容摘要。 */
+  label: string;
+
   object3D: Object3D;
   parent: SceneObject;
   children: SceneObject[] = [];
 
   constructor(parent: SceneObject, transform?: Transform) {
+    const ctorName = (new.target as any)?.name || 'SceneObject';
+    this.id = ++SceneObject.nextId;
+    this.kind = SCENE_OBJECT_KINDS[ctorName] || '对象';
+    this.label = `${this.kind} ${this.id}`;
+
     this.parent = parent;
     if (this.parent) {
       this.parent.children.push(this);

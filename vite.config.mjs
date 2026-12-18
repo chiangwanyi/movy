@@ -14,7 +14,12 @@ function apiPlugin() {
   const api = createApi({
     root,
     exportDir: '.movy-exports',
-    instanceDirs: [{ dir: process.env.MOVY_INSTANCES_DIR || path.join(root, '.movy-instances') }],
+    instanceDirs: [
+      {
+        dir: process.env.MOVY_INSTANCES_DIR || path.join(root, '.movy-instances'),
+        label: '我的项目',
+      },
+    ],
   });
   const staticDirs = [
     { path: path.join(root, 'node_modules/mathjax/es5'), url: '/mathjax/' },

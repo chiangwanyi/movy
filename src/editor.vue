@@ -33,92 +33,19 @@
     </header>
 
     <main class="flex min-h-0 flex-1 overflow-hidden">
-      <!-- 实例列表 -->
-      <aside
-        class="flex w-60 shrink-0 flex-col border-r border-border-subtle bg-panel"
-        aria-label="实例管理"
-      >
-        <div class="flex items-center justify-between border-b border-border-subtle px-3 py-2">
-          <span class="text-xs font-medium tracking-wider text-gray-500 uppercase">实例</span>
-          <button
-            type="button"
-            class="rounded px-2 py-0.5 text-xs text-accent transition hover:bg-white/5"
-            @click="showNewInstance = !showNewInstance"
-          >
-            + 新建
-          </button>
-        </div>
-
-        <form
-          v-if="showNewInstance"
-          class="flex flex-col gap-2 border-b border-border-subtle px-3 py-2"
-          @submit.prevent="createNewInstance"
-        >
-          <input
-            v-model="newInstanceName"
-            type="text"
-            placeholder="实例名，如 my-scene"
-            class="w-full rounded border border-border-subtle bg-surface px-2 py-1 text-sm text-gray-200 outline-none placeholder:text-gray-600 focus:border-accent"
-            autofocus
-          />
-          <div class="flex gap-2">
-            <button
-              type="submit"
-              class="flex-1 rounded bg-accent px-2 py-1 text-xs text-white transition hover:bg-accent-hover"
-            >
-              创建
-            </button>
-            <button
-              type="button"
-              class="flex-1 rounded border border-border-subtle px-2 py-1 text-xs text-gray-400 hover:text-white"
-              @click="showNewInstance = false"
-            >
-              取消
-            </button>
-          </div>
-          <p v-if="newInstanceError" class="text-xs text-red-400">{{ newInstanceError }}</p>
-        </form>
-
-        <ul class="min-h-0 flex-1 overflow-auto py-1">
-          <li v-for="item in instances" :key="`${item.folder}|${item.path}`">
-            <div
-              class="group flex items-center gap-2 px-3 py-1.5 transition"
-              :class="
-                isCurrent(item)
-                  ? 'bg-accent/15 text-white'
-                  : 'text-gray-300 hover:bg-white/5 hover:text-white'
-              "
-            >
-              <button
-                type="button"
-                class="min-w-0 flex-1 truncate text-left text-sm"
-                :title="item.path"
-                @click="selectInstance(item)"
-              >
-                <span class="block truncate">{{ item.name }}</span>
-                <span class="block truncate text-[10px] text-gray-500">{{ subtitle(item) }}</span>
-              </button>
-              <button
-                v-if="!item.readonly"
-                type="button"
-                class="shrink-0 rounded px-1 text-xs text-gray-500 opacity-0 transition group-hover:opacity-100 hover:text-red-400"
-                :title="`删除 ${item.name}`"
-                @click="removeInstance(item)"
-              >
-                ✕
-              </button>
-              <span
-                v-else
-                class="shrink-0 text-[10px] text-gray-600"
-                title="示例只读"
-              >
-                只读
-              </span>
-            </div>
-          </li>
-          <li v-if="!instances.length" class="px-3 py-2 text-xs text-gray-500">暂无实例</li>
-        </ul>
-      </aside>
+      <!-- 项目 / 实例树 -->
+      <ProjectExplorer
+        :items="instances"
+        :dirs="instanceDirs"
+        :folders="instanceFolders"
+        :current="currentInstance"
+        :disabled="uiDisabled"
+        @select="selectInstance"
+        @delete="removeInstance"
+        @delete-folder="removeFolder"
+        @created="handleCreated"
+        @changed="refreshInstances"
+      />
 
       <!-- 预览 -->
       <section class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -140,7 +67,16 @@
             </div>
           </div>
         </div>
-        <Slider :timeline="timeline" :position="position" :disabled="uiDisabled" @seek="seek" />
+        <Timeline
+          :timeline="timeline"
+          :position="position"
+          :playing="playing"
+          :disabled="uiDisabled"
+          @seek="seek"
+          @play="play"
+          @pause="pause"
+          @step="stepFrames"
+        />
       </section>
 
       <!-- 代码 + 导出管理 -->
@@ -240,10 +176,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CodeMirrorEditor from './components/CodeMirrorEditor.vue';
-import Slider from './components/Slider.vue';
+import ProjectExplorer from './components/ProjectExplorer.vue';
+import Timeline from './components/Timeline.vue';
 import {
-  createInstance,
   deleteExport,
+  deleteFolder,
   deleteInstance,
   exportDownloadUrl,
   listExports,
@@ -252,16 +189,13 @@ import {
   saveInstance,
   uploadExport,
   type ExportInfo,
+  type InstanceDirInfo,
+  type InstanceFolderInfo,
   type InstanceInfo,
 } from './api';
+import type { Timeline as TimelineData } from './movy/types';
 import { getParameterByName, getFileNameWithoutExtension } from './utils/editorUtils';
 import './style/editor.css';
-
-interface TimelineEvent {
-  animations: { t: number }[];
-  markers: { name: string; time: number }[];
-  duration: number;
-}
 
 const containerRef = ref<HTMLDivElement>(null);
 const isExporting = ref(false);
@@ -272,14 +206,15 @@ const dirty = ref(false);
 const savedAt = ref(0);
 const iframe = ref<HTMLIFrameElement>(null);
 const aspect = ref(16 / 9);
-const timeline = ref<TimelineEvent>(null);
+const timeline = ref<TimelineData>(null);
 const position = ref(0);
+const playing = ref(false);
 
 const instances = ref<InstanceInfo[]>([]);
+const instanceDirs = ref<InstanceDirInfo[]>([]);
+const instanceFolders = ref<InstanceFolderInfo[]>([]);
+const writeRoot = ref<string>(null);
 const currentInstance = ref<InstanceInfo>(null);
-const showNewInstance = ref(false);
-const newInstanceName = ref('');
-const newInstanceError = ref('');
 
 const exports = ref<ExportInfo[]>([]);
 const exportFormat = ref('webm');
@@ -300,10 +235,7 @@ function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function subtitle(item: InstanceInfo) {
-  const dir = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
-  return dir ? `${item.label} · ${dir}` : item.label;
-}
+
 
 function setLiveCode(value: string) {
   liveCode.value = value;
@@ -330,7 +262,11 @@ async function saveCurrent(silent = false) {
 }
 
 async function refreshInstances() {
-  instances.value = await listInstances();
+  const data = await listInstances();
+  instances.value = data.items;
+  instanceDirs.value = data.dirs;
+  instanceFolders.value = data.folders;
+  writeRoot.value = data.writeRoot;
 }
 
 async function refreshExports() {
@@ -349,19 +285,26 @@ async function selectInstance(item: InstanceInfo) {
   await loadAnimation(item.path);
 }
 
-async function createNewInstance() {
-  newInstanceError.value = '';
-  const name = newInstanceName.value.trim();
-  if (!name) return;
-  try {
-    const created = await createInstance(name);
-    newInstanceName.value = '';
-    showNewInstance.value = false;
-    await refreshInstances();
-    await selectInstance(created);
-  } catch (err: any) {
-    newInstanceError.value = err?.message || String(err);
+async function handleCreated(item: InstanceInfo) {
+  await refreshInstances();
+  await selectInstance(item);
+}
+
+function resetPreview() {
+  if (iframe.value) {
+    iframe.value.remove();
+    iframe.value = null;
   }
+  if (containerRef.value) {
+    while (containerRef.value.firstChild) containerRef.value.firstChild.remove();
+  }
+  currentInstance.value = null;
+  sourceCode.value = '';
+  liveCode.value = '';
+  dirty.value = false;
+  timeline.value = null;
+  position.value = 0;
+  playing.value = false;
 }
 
 async function removeInstance(item: InstanceInfo) {
@@ -372,10 +315,8 @@ async function removeInstance(item: InstanceInfo) {
     await refreshInstances();
     if (isCurrent(item)) {
       // 切到列表里的第一个可用实例；没有就清空预览
-      const next = instances.value[0];
-      currentInstance.value = null;
-      sourceCode.value = '';
-      liveCode.value = '';
+      const next = instances.value.find((candidate) => !candidate.readonly) || instances.value[0];
+      resetPreview();
       if (next) await selectInstance(next);
     }
   } catch (err) {
@@ -383,10 +324,50 @@ async function removeInstance(item: InstanceInfo) {
   }
 }
 
-function seek(p: number) {
-  if (iframe.value) {
-    iframe.value.contentWindow.postMessage({ type: 'seek', position: p }, '*');
+async function removeFolder(target: { folder: string; path: string; root: string }) {
+  if (!window.confirm(`确认删除文件夹 ${target.path}？里面的实例会一并删除。`)) return;
+  try {
+    await deleteFolder(target.path, target.root);
+    await refreshInstances();
+    const current = currentInstance.value;
+    if (current && current.folder === target.folder && current.path.startsWith(`${target.path}/`)) {
+      const next = instances.value.find((candidate) => !candidate.readonly) || instances.value[0];
+      resetPreview();
+      if (next) await selectInstance(next);
+    }
+  } catch (err) {
+    console.error('Delete folder failed:', err);
+    window.alert(`删除文件夹失败：${(err as any)?.message || err}`);
   }
+}
+
+/** 用户拖动/点击时间轴：先暂停再定位，避免播放头跟播放进度打架。 */
+function seek(p: number) {
+  if (!iframe.value) return;
+  if (playing.value) pause();
+  const duration = timeline.value?.duration || 0;
+  const target = Math.min(duration, Math.max(0, Number(p) || 0));
+  position.value = target;
+  iframe.value.contentWindow.postMessage({ type: 'seek', position: target }, '*');
+}
+
+function play() {
+  if (!iframe.value) return;
+  playing.value = true;
+  iframe.value.contentWindow.postMessage({ type: 'play' }, '*');
+}
+
+function pause() {
+  if (!iframe.value) return;
+  playing.value = false;
+  iframe.value.contentWindow.postMessage({ type: 'pause' }, '*');
+}
+
+function stepFrames(frames: number) {
+  if (!iframe.value) return;
+  if (playing.value) pause();
+  playing.value = false;
+  iframe.value.contentWindow.postMessage({ type: 'step', frames }, '*');
 }
 
 function exportVideo(options?: { name?: string; format?: string }) {
@@ -429,6 +410,9 @@ function runCode(code: string) {
   }
 
   isLoading.value = true;
+  timeline.value = null;
+  position.value = 0;
+  playing.value = false;
 
   const container = containerRef.value;
   while (container.firstChild) {
@@ -513,18 +497,52 @@ async function removeExport(item: ExportInfo) {
   }
 }
 
+function isTypingTarget(target: EventTarget | null) {
+  const element = target as HTMLElement | null;
+  if (!element) return false;
+  const tag = element.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    tag === 'BUTTON' ||
+    tag === 'A' ||
+    element.isContentEditable
+  );
+}
+
 function onKeyDown(e: KeyboardEvent) {
-  if (e.ctrlKey) {
+  if (e.ctrlKey || e.metaKey) {
     if (e.key === 'Enter') {
       e.preventDefault();
       runCode(liveCode.value);
-    } else if (e.key === 'm') {
+    } else if (e.key.toLowerCase() === 'm') {
       e.preventDefault();
       exportVideo();
-    } else if (e.key === 's') {
+    } else if (e.key.toLowerCase() === 's') {
       e.preventDefault();
       saveCurrent();
     }
+    return;
+  }
+  if (isTypingTarget(e.target) || uiDisabled.value) return;
+
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (playing.value) pause();
+    else play();
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    stepFrames(e.shiftKey ? -10 : -1);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    stepFrames(e.shiftKey ? 10 : 1);
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    seek(0);
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    seek(timeline.value?.duration || 0);
   }
 }
 
@@ -552,6 +570,13 @@ function handleMessage(event: MessageEvent) {
     isLoading.value = false;
     aspect.value = event.data.aspect;
     timeline.value = event.data.timeline;
+    playing.value = event.data.playing !== false;
+    position.value = 0;
+  } else if (event.data.type === 'playbackState') {
+    playing.value = !!event.data.playing;
+    if (typeof event.data.position === 'number') {
+      position.value = event.data.position;
+    }
   } else if (event.data.type === 'positionChanged' && !isExporting.value) {
     position.value = event.data.position;
   }

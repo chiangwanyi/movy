@@ -6,7 +6,7 @@ import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBl
 import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
 import type WebmMediaRecorder from '../utils/WebmMediaRecorder';
 import type { GroupObject } from './objects';
-import type { Marker, Timeline } from './types';
+import type { Marker } from './types';
 
 export const debug = false;
 
@@ -125,12 +125,4 @@ export function getMarkers(): Marker[] {
   }));
 }
 
-export function getTimeline(): Timeline {
-  return {
-    animations: mainTimeline.getChildren().map((child) => {
-      return { t: child.startTime() };
-    }),
-    markers: getMarkers(),
-    duration: globalTimeline.duration(),
-  };
-}
+
