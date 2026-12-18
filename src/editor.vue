@@ -902,15 +902,25 @@ interface FileNode {
 
 type TreeNode = FolderNode | FileNode;
 
-interface Row {
-  key: string;
-  depth: number;
-  kind: 'folder' | 'file';
-  node: FolderNode | FileNode;
-  isRoot: boolean;
-  expanded: boolean;
-  count: number;
-}
+type Row =
+  | {
+      key: string;
+      depth: number;
+      kind: 'folder';
+      node: FolderNode;
+      isRoot: boolean;
+      expanded: boolean;
+      count: number;
+    }
+  | {
+      key: string;
+      depth: number;
+      kind: 'file';
+      node: FileNode;
+      isRoot: boolean;
+      expanded: boolean;
+      count: number;
+    };
 
 const query = ref('');
 const expanded = ref(new Set<string>());
@@ -1559,7 +1569,7 @@ const rows = computed<Row[]>(() => {
 
 function rowClass(row: Row) {
   if (row.kind === 'file' && currentInstance.value) {
-    const item = (row.node as FileNode).item;
+    const item = row.node.item;
     if (item.folder === currentInstance.value.folder && item.path === currentInstance.value.path) {
       return 'bg-accent/15 text-white';
     }
@@ -1569,31 +1579,28 @@ function rowClass(row: Row) {
 }
 
 function displayName(row: Row) {
-  if (row.kind === 'file') return (row.node as FileNode).name;
-  const node = row.node as FolderNode;
-  return node.name;
+  return row.node.name;
 }
 
 function rowTitle(row: Row) {
-  if (row.kind === 'file') return (row.node as FileNode).item.path;
-  const node = row.node as FolderNode;
-  return node.path || node.name;
+  if (row.kind === 'file') return row.node.item.path;
+  return row.node.path || row.node.name;
 }
 
 function activateRow(row: Row) {
-  if (row.kind === 'file') selectInstance((row.node as FileNode).item);
+  if (row.kind === 'file') selectInstance(row.node.item);
   else toggleFolder(row.node);
 }
 
 function deleteFolderRow(row: Row) {
   if (row.kind !== 'folder') return;
-  const node = row.node as FolderNode;
+  const node = row.node;
   removeFolder({ folder: node.folder, path: node.path, root: node.rootPath });
 }
 
 function deleteFileRow(row: Row) {
   if (row.kind !== 'file') return;
-  removeInstance((row.node as FileNode).item);
+  removeInstance(row.node.item);
 }
 
 function toggleFolder(node: TreeNode) {
