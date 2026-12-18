@@ -48,10 +48,9 @@ import {
 import type { Material, Object3D } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js';
-import TextMeshObject from '../objects/TextMeshObject';
 import {
   DEFAULT_LINE_WIDTH,
   DEG2RAD,
@@ -116,6 +115,7 @@ import {
   LineObject,
   SceneObject,
   TexObject,
+  TextMeshObject,
   TextObject,
 } from './model';
 

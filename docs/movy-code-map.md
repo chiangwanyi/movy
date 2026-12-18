@@ -79,11 +79,10 @@
 
 ## 文件之外的依赖
 
-三个文件合计约 180 KB（≈5.5 万 token）。原 `src/utils/` 的工具代码已全部并入这三个文件，仓库内仍被 import 的只剩：
+三个文件合计约 185 KB（≈5.6 万 token）。原 `src/utils/` 与 `src/objects/TextMeshObject.ts` 的代码已全部并入 `src/movy/{core,model,runtime}.ts`（`TextMeshObject` 位于 `model.ts` §3.5），仓库内仍被 import 的外部模块只剩：
 
 | 被 import 的模块                 | 作用                     | 什么时候需要一起给   |
 | -------------------------------- | ------------------------ | -------------------- |
-| `src/objects/TextMeshObject.ts`  | 字形网格（文本排版核心） | 改文字排版、`typeText` 时 |
 | `src/movy/core.ts` 引用的 `three` / `gsap` | 第三方库        | 不用给，模型都认识   |
 
 （seedrandom 探测的 Node 内置 `fs` / `crypto` 由 `vite.config.mjs` 的虚拟空模块插件顶掉，不再有实体占位文件。）
