@@ -1,36 +1,48 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --color-accent: #3b82f6;
+  --color-accent-hover: #2563eb;
+  --color-danger: #ef4444;
+  --color-surface: #0f1115;
+  --color-panel: #151821;
+  --color-border-subtle: #262a36;
+  --color-code-bg: #0b0d12;
+}
+
+html,
 body {
-  background-color: #000;
-  color: #fff;
-}
-
-.cm-theme-dark {
   height: 100%;
+  margin: 0;
 }
 
-.cm-editor {
-  background-color: black !important;
+body {
+  background-color: var(--color-surface);
+  color: #e5e7eb;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-.pure-g .pure-g--gutter > div > * {
-  margin: 0 1px;
+/* thin scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-.pure-button {
-  border-radius: 0;
-  padding: 0.25em 1em;
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.pure-menu-link {
-  padding: 0.25em 1em;
+::-webkit-scrollbar-thumb {
+  background: #3b4152;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
-.unselectable {
-  -webkit-user-select: none; /* Safari */
-  -moz-user-select: none; /* Firefox */
-  -ms-user-select: none; /* IE10+/Edge */
-  user-select: none; /* Standard */
-}
-
-.clickthrough {
-  pointer-events: none;
+::-webkit-scrollbar-thumb:hover {
+  background: #525a70;
+  background-clip: content-box;
 }

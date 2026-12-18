@@ -1,12 +1,5 @@
 /// <reference types="vite/client" />
 
-interface ExampleMenuItem {
-  children?: ExampleMenuItem[];
-  name: string;
-  path: string;
-}
-
-declare const __EXAMPLES__: ExampleMenuItem[];
 declare const __MOVY_MODULE__: string;
 declare const __MOVY_STYLES__: string | null;
 

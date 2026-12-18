@@ -110,3 +110,7 @@ typings/
 
 # WorkBuddy workspace data
 .workbuddy/
+
+# movy 实例/导出目录
+.movy-exports
+.movy-instances

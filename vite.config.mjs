@@ -1,42 +1,47 @@
+import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { createApi, CONTENT_TYPES } from './server/api.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-function listExamples() {
-  const base = path.resolve(root, 'src');
-  return (function traverse(d) {
-    const children = [];
-    fs.readdirSync(`${base}/${d}`).forEach((f) => {
-      if (f.endsWith('.js')) {
-        children.push({ name: f, children: [], path: `${d}/${f}` });
-      } else if (fs.statSync(`${base}/${d}/${f}`).isDirectory()) {
-        children.push({ name: f, children: traverse(`${d}/${f}`) });
-      }
-    });
-    return children;
-  })('examples');
+// 开发/预览模式下挂载与 bin/movy.js 相同的实例/导出管理 API。
+// 额外传入 MYOV_INSTANCES_DIR 可指定实例目录；默认用仓库根 .movy-instances 作为可写实例目录。
+function apiPlugin() {
+  const api = createApi({
+    root,
+    exportDir: '.movy-exports',
+    instanceDirs: [{ dir: process.env.MOVY_INSTANCES_DIR || path.join(root, '.movy-instances') }],
+  });
+  const staticDirs = [
+    { path: path.join(root, 'node_modules/mathjax/es5'), url: '/mathjax/' },
+    { path: path.join(root, 'assets'), url: '/' },
+    { path: path.join(root, 'src/examples'), url: '/examples/' },
+  ];
+  return {
+    name: 'movy-api',
+    configureServer(server) {
+      server.middlewares.use(
+        api.createMiddleware(staticDirs, path.join(root, 'index.html'))
+      );
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(
+        api.createMiddleware(staticDirs, path.join(root, 'dist', 'index.html'))
+      );
+    },
+  };
 }
 
 // Assets copied to dist root (contents of assets/, examples/, mathjax/).
 const staticDirs = [
-  { from: 'node_modules/mathjax/es5', to: 'mathjax', url: '/mathjax/' },
-  { from: 'assets', to: '.', url: '/' },
-  { from: 'src/examples', to: 'examples', url: '/examples/' },
+  { from: 'node_modules/mathjax/es5', to: 'mathjax' },
+  { from: 'assets', to: '.' },
+  { from: 'src/examples', to: 'examples' },
 ];
-
-const mimeTypes = {
-  '.js': 'text/javascript',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.obj': 'text/plain',
-  '.css': 'text/css',
-};
 
 function copyContents(fromDir, toDir) {
   fs.mkdirSync(toDir, { recursive: true });
@@ -64,7 +69,7 @@ function staticFilesPlugin() {
           next();
           return;
         }
-        res.setHeader('Content-Type', mimeTypes[path.extname(file)] || 'application/octet-stream');
+        res.setHeader('Content-Type', CONTENT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
         fs.createReadStream(file).pipe(res);
       });
     },
@@ -89,7 +94,6 @@ export default defineConfig(({ command, mode }) => {
   };
 
   const define = {
-    __EXAMPLES__: JSON.stringify(listExamples()),
     __MOVY_MODULE__: JSON.stringify(isProdBuild ? './movy.js' : '/src/movy.ts'),
     __MOVY_STYLES__: JSON.stringify(isProdBuild ? './movy.css' : null),
   };
@@ -111,7 +115,7 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [vue(), staticFilesPlugin()],
+    plugins: [vue(), tailwindcss(), apiPlugin(), staticFilesPlugin()],
     resolve: { alias },
     define,
     base: './',

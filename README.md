@@ -282,12 +282,21 @@ mo.setDefaultEase('power2.out');
 - **SVG 加载。** `toShapes()` 不再接收 `ccw` 参数。`addImage()` 上的 `ccw` 参数仍会被接受，但会被忽略。
 - **`mo.run()` 已移除。** 它本来就是一个空操作。
 
+## 实例与导出管理
+
+编辑器不再是纯 demo 播放器，自带实例和导出管理：
+
+- **实例**：左侧栏列出仓库示例（只读）和当前工作目录下的场景脚本。可以新建、切换、删除（磁盘文件同步增删）；编辑后自动保存（800ms 防抖，Ctrl+S 立即保存）。
+- **导出管理**：顶部选格式（WebM 逐帧 / WebM 实时 / PNG 序列 .tar），EXPORT（Ctrl+M）后文件上传到 `.movy-exports/`，右下角面板列出历史导出，支持在新标签页下载和删除。
+- **本地服务**（`bin/movy.js` 自带，不依赖 live-server）：静态文件 + `/api/instances`、`/api/exports`（由 `server/api.mjs` 提供，Vite dev/preview 共用）。
+- 启动方式不变：`movy <你的场景.js>` 会把该场景所在目录作为可写实例目录，`src/examples` 仅作只读示例；`npm run dev` 默认用 `.movy-instances/`。
+
 ## 开发
 
 ```bash
 npm install
 npm run build   # 生产构建产物输出到 dist/（Vite + Vue 3）
-npm run dev     # Vite 开发服务器（编辑器热更新）
+npm run dev     # Vite 开发服务器（编辑器热更新，复用实例/导出 API）
 npm run watch   # 监听构建 movy 库
 ```
 

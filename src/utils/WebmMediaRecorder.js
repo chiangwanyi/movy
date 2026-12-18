@@ -1,9 +1,10 @@
 "use strict";
 
 export default class WebmMediaRecorder {
-  constructor({ name = "unnamed", framerate = 60 } = {}) {
+  constructor({ name = "unnamed", framerate = 60, autoDownload = true } = {}) {
     this.recordedBlobs = [];
     this.name = name;
+    this.autoDownload = autoDownload;
 
     const canvas = document.querySelector("canvas");
     this.stream = canvas.captureStream(framerate); // maximum frame rate for capturing
@@ -27,8 +28,11 @@ export default class WebmMediaRecorder {
   stop() {
     this.mediaRecorder.stop();
 
-    // Download as webm file
     const blob = new Blob(this.recordedBlobs, { type: "video/webm" });
+    this.recordedBlobs.length = 0;
+    if (!this.autoDownload) return blob;
+
+    // Download as webm file
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.style.display = "none";
@@ -40,7 +44,6 @@ export default class WebmMediaRecorder {
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     }, 100);
-
-    this.recordedBlobs.length = 0;
+    return blob;
   }
 }

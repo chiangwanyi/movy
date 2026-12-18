@@ -76,8 +76,7 @@ function exportVideo({
           window.parent.postMessage({ type: 'exportProgress', progress: (i + 1) / totalFrames }, '*');
         }
         const blob = await exporter.finish();
-        downloadBlob(blob, format === 'png' ? `${name}.tar` : `${name}.webm`);
-        exportVideoMetadata();
+        deliverExport(blob, format === 'png' ? `${name}.tar` : `${name}.webm`, format);
       } finally {
         if (exporter instanceof WebmExporter) {
           exporter.close();
@@ -103,7 +102,7 @@ function exportVideo({
 }
 
 function startRealtimeExport(name: string) {
-  runtime.recorder = new WebmMediaRecorder({ name, framerate });
+  runtime.recorder = new WebmMediaRecorder({ name, framerate, autoDownload: false });
   runtime.recorder.start();
   runtime.lastTimestamp = undefined;
   globalTimeline.pause();
@@ -123,6 +122,21 @@ function downloadObjectAsJson(exportObj: any, exportName: string) {
   downloadAnchorNode.remove();
 }
 
+// 导出完成后：在编辑器 iframe 内时把文件与元数据交给父窗口（由编辑器上传到实例/导出管理服务），
+// 独立打开时退回浏览器下载。
+function deliverExport(blob: Blob, fileName: string, format: string) {
+  const metadata = { markers: getMarkers() };
+  if (window.parent !== window) {
+    window.parent.postMessage(
+      { type: 'exportReady', name: fileName, format, blob, metadata },
+      '*'
+    );
+    return;
+  }
+  downloadBlob(blob, fileName);
+  downloadObjectAsJson(metadata, runtime.exportFileName || fileName.replace(/\.[^.]+$/, ''));
+}
+
 function exportVideoMetadata() {
   const data = {
     markers: getMarkers(),
@@ -134,9 +148,14 @@ function stopRender() {
   globalTimeline.eventCallback('onComplete', null);
 
   if (runtime.recorder) {
-    runtime.recorder.stop();
+    const recorder = runtime.recorder;
     runtime.recorder = undefined;
-    exportVideoMetadata();
+    const blob = recorder.stop();
+    if (!(blob instanceof Blob)) {
+      window.parent.postMessage({ type: 'videoExported' }, '*');
+      return;
+    }
+    deliverExport(blob, `${recorder.name}.webm`, 'webm-fast');
   }
 
   window.parent.postMessage({ type: 'videoExported' }, '*');

@@ -55,15 +55,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="containerRef" class="cm-theme-dark"></div>
+  <div ref="containerRef" class="h-full w-full text-sm"></div>
 </template>
 
 <style scoped>
-.cm-theme-dark {
-  height: 100%;
+:deep(.cm-editor) {
+  background-color: var(--color-code-bg) !important;
 }
 
-.cm-theme-dark :deep(.cm-editor) {
-  background-color: black !important;
+:deep(.cm-editor .cm-gutters) {
+  background-color: var(--color-code-bg);
+  border-right: 1px solid var(--color-border-subtle);
 }
 </style>
