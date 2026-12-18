@@ -86,6 +86,25 @@ function staticFilesPlugin() {
   };
 }
 
+// seedrandom 会探测 Node 内置模块 fs / crypto；浏览器构建里用虚拟空模块顶掉。
+function emptyNodeBuiltinPlugin() {
+  return {
+    name: 'movy-empty-node-builtin',
+    resolveId(id) {
+      if (id === 'fs' || id === 'crypto') {
+        return '\0movy-empty';
+      }
+      return null;
+    },
+    load(id) {
+      if (id === '\0movy-empty') {
+        return 'export default {};';
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const isLib = mode === 'lib';
   const isBuild = command === 'build';
@@ -93,18 +112,15 @@ export default defineConfig(({ command, mode }) => {
 
   const alias = {
     movy: path.resolve(root, 'src/movy.ts'),
-    // Node-only fallbacks referenced by seedrandom.
-    fs: path.resolve(root, 'src/utils/empty.js'),
-    crypto: path.resolve(root, 'src/utils/empty.js'),
   };
 
   const define = {
     __MOVY_MODULE__: JSON.stringify(isProdBuild ? './movy.js' : '/src/movy.ts'),
-    __MOVY_STYLES__: JSON.stringify(isProdBuild ? './movy.css' : null),
   };
 
   if (isLib) {
     return {
+      plugins: [emptyNodeBuiltinPlugin()],
       resolve: { alias },
       build: {
         outDir: 'dist',
@@ -113,14 +129,13 @@ export default defineConfig(({ command, mode }) => {
           entry: path.resolve(root, 'src/movy.ts'),
           formats: ['es'],
           fileName: () => 'movy.js',
-          cssFileName: 'movy',
         },
       },
     };
   }
 
   return {
-    plugins: [vue(), tailwindcss(), apiPlugin(), staticFilesPlugin()],
+    plugins: [emptyNodeBuiltinPlugin(), vue(), tailwindcss(), apiPlugin(), staticFilesPlugin()],
     resolve: { alias },
     define,
     base: './',

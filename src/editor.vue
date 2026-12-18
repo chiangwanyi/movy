@@ -684,7 +684,6 @@ import type {
   TimelineClip,
   TimelineClipCategory,
 } from './movy/core';
-import './style/editor.css';
 
 /* ------------------------------- URL 小工具 ------------------------------- */
 
@@ -1253,9 +1252,6 @@ function runCode(code: string) {
   doc.write('<html><body>');
   doc.write(`<script type="importmap">${JSON.stringify({ imports }, null, 2)}</scr` + `ipt>`);
   doc.write('<script src="mathjax/tex-svg.js"></scr' + 'ipt>');
-  if (__MOVY_STYLES__) {
-    doc.write(`<link rel="stylesheet" href="${__MOVY_STYLES__}" />`);
-  }
   doc.write('<script type="module">');
   doc.write(code.replace(/<\/script>/g, '<\\/scr' + 'ipt>'));
   doc.write('</scr' + 'ipt></body></html>');
@@ -1936,6 +1932,57 @@ onBeforeUnmount(() => {
   observer?.disconnect();
 });
 </script>
+
+<style>
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --color-accent: #3b82f6;
+  --color-accent-hover: #2563eb;
+  --color-danger: #ef4444;
+  --color-surface: #0f1115;
+  --color-panel: #151821;
+  --color-border-subtle: #262a36;
+  --color-code-bg: #0b0d12;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--color-surface);
+  color: #e5e7eb;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* thin scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3b4152;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #525a70;
+  background-clip: content-box;
+}
+</style>
 
 <style scoped>
 /* CodeMirror */

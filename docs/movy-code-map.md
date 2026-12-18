@@ -86,7 +86,7 @@
 | `src/objects/TextMeshObject.ts`  | 字形网格（文本排版核心） | 改文字排版、`typeText` 时 |
 | `src/movy/core.ts` 引用的 `three` / `gsap` | 第三方库        | 不用给，模型都认识   |
 
-（`src/utils/empty.js` 仍是 `vite.config.mjs` 给 seedrandom 的 fs/crypto 空桩，不是业务代码。）
+（seedrandom 探测的 Node 内置 `fs` / `crypto` 由 `vite.config.mjs` 的虚拟空模块插件顶掉，不再有实体占位文件。）
 
 ## 改完怎么验
 

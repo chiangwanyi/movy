@@ -12,8 +12,35 @@
  *
  * 依赖方向：core ← model ← runtime，禁止反向引用。
  */
-import './style/player.css';
 import { startMovy } from './movy/runtime';
+
+// 播放器样式随库一起注入：编辑器 iframe 在运行时加载本模块，
+// 不需要再额外链接 movy.css。
+const PLAYER_STYLES = `
+body {
+  margin: 0;
+}
+
+canvas {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
+  max-height: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+`;
+
+function injectPlayerStyles() {
+  if (typeof document === 'undefined' || document.getElementById('movy-player-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'movy-player-styles';
+  style.textContent = PLAYER_STYLES;
+  document.head.appendChild(style);
+}
+
+injectPlayerStyles();
 
 export type {
   AddArrowParameters,

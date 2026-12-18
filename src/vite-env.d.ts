@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 
 declare const __MOVY_MODULE__: string;
-declare const __MOVY_STYLES__: string | null;
 
 interface Window {
   exportVideo: (options?: { name?: string; format?: string }) => void;
