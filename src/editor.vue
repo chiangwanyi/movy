@@ -684,8 +684,21 @@ import type {
   TimelineClip,
   TimelineClipCategory,
 } from './movy/core';
-import { getParameterByName, getFileNameWithoutExtension } from './utils/editorUtils';
 import './style/editor.css';
+
+/* ------------------------------- URL 小工具 ------------------------------- */
+
+function getParameterByName(name: string) {
+  const regex = new RegExp(`[?&]${name}(=([^&#]*)|&|#|$)`);
+  const results = regex.exec(window.location.href);
+  if (!results || !results[2]) return undefined;
+  if (!results[2]) return '';
+  return decodeURIComponent(results[2].replace(/\+/g, ' '));
+}
+
+function getFileNameWithoutExtension(path: string) {
+  return path.split('/').pop().split('.').shift();
+}
 
 /* --------------------------- 实例 / 导出 HTTP 接口 -------------------------- */
 /* 编辑器与本地服务端（server/api.mjs）之间的唯一通道，只有本组件使用。         */

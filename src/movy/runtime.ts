@@ -31,6 +31,7 @@
 
 import gsap from 'gsap';
 import seedrandom from 'seedrandom';
+import { ArrayBufferTarget, Muxer } from 'webm-muxer';
 import {
   Color,
   FogExp2,
@@ -51,12 +52,6 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js';
 import TextMeshObject from '../objects/TextMeshObject';
-import FrameBlender from '../utils/FrameBlender';
-import PngTarExporter from '../utils/PngTarExporter';
-import WebmExporter from '../utils/WebmExporter';
-import WebmMediaRecorder from '../utils/WebmMediaRecorder';
-import { toThreeColor } from '../utils/color';
-import { downloadBlob } from '../utils/download';
 import {
   DEFAULT_LINE_WIDTH,
   DEG2RAD,
@@ -81,6 +76,7 @@ import {
   setPromise,
   setRenderer,
   setResolutionSize,
+  toThreeColor,
   toThreeVector3,
   viewportHeight,
   type AddArrowParameters,
@@ -714,6 +710,398 @@ export function getTimeline(): Timeline {
 // ============================================================================
 // §5 视频导出与消息协议
 // ============================================================================
+
+// ---- 导出后端：PNG-tar / WebCodecs WebM / MediaRecorder 兜底 / 帧混合 ----
+
+const TAR_RECORD_SIZE = 512;
+const tarEncoder = new TextEncoder();
+
+function tarWriteString(target: Uint8Array, offset: number, value: string) {
+  const bytes = tarEncoder.encode(value);
+  target.set(
+    bytes.subarray(0, Math.max(0, Math.min(bytes.length, target.length - offset))),
+    offset
+  );
+}
+
+function tarWriteOctal(target: Uint8Array, offset: number, value: number, length: number) {
+  const octal = value.toString(8).padStart(length - 1, '0');
+  tarWriteString(target, offset, octal.slice(-(length - 1)));
+  target[offset + length - 1] = 0;
+}
+
+function tarCreateHeader(name: string, size: number, mtime = 0) {
+  const header = new Uint8Array(TAR_RECORD_SIZE);
+
+  tarWriteString(header, 0, name);
+  tarWriteOctal(header, 100, 0o644, 8); // mode
+  tarWriteOctal(header, 108, 0, 8); // uid
+  tarWriteOctal(header, 116, 0, 8); // gid
+  tarWriteOctal(header, 124, size, 12); // size
+  tarWriteOctal(header, 136, mtime, 12); // mtime
+  header[148] = 0x20; // checksum placeholder (8 spaces)
+  for (let i = 0; i < 8; i++) header[148 + i] = 0x20;
+  header[156] = 0x30; // typeflag '0'
+  tarWriteString(header, 257, 'ustar'); // magic (6 bytes: ustar + NUL)
+  tarWriteString(header, 263, '00'); // version
+
+  let checksum = 0;
+  for (let i = 0; i < TAR_RECORD_SIZE; i++) checksum += header[i];
+  const checksumOctal = checksum.toString(8).padStart(6, '0');
+  tarWriteString(header, 148, checksumOctal);
+  header[154] = 0;
+  header[155] = 0x20;
+
+  return header;
+}
+
+class TarWriter {
+  private parts: Uint8Array[] = [];
+
+  addFile(name: string, data: Uint8Array) {
+    this.parts.push(tarCreateHeader(name, data.length));
+    this.parts.push(data);
+    const padding = (TAR_RECORD_SIZE - (data.length % TAR_RECORD_SIZE)) % TAR_RECORD_SIZE;
+    if (padding > 0) {
+      this.parts.push(new Uint8Array(padding));
+    }
+  }
+
+  finish(): Blob {
+    this.parts.push(new Uint8Array(TAR_RECORD_SIZE * 2));
+    return new Blob(this.parts as BlobPart[], { type: 'application/x-tar' });
+  }
+}
+
+/** PNG 序列帧导出：逐帧编码为 PNG，按 USTAR 格式打包成 tar。 */
+class PngTarExporter {
+  private tar = new TarWriter();
+
+  private frameCount = 0;
+
+  async addFrame(canvas: HTMLCanvasElement): Promise<void> {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) {
+          resolve(result);
+        } else {
+          reject(new Error('Failed to encode PNG frame.'));
+        }
+      }, 'image/png');
+    });
+    const data = new Uint8Array(await blob.arrayBuffer());
+    const filename = `${String(this.frameCount).padStart(7, '0')}.png`;
+    this.tar.addFile(filename, data);
+    this.frameCount += 1;
+  }
+
+  async finish(): Promise<Blob> {
+    return this.tar.finish();
+  }
+}
+
+/** 多帧累加求平均：用于运动模糊/超采样导出时混合子帧。 */
+class FrameBlender {
+  private width: number;
+
+  private height: number;
+
+  private samples: number;
+
+  private canvas: HTMLCanvasElement;
+
+  private ctx: CanvasRenderingContext2D;
+
+  private accum: Float32Array;
+
+  private imageData: ImageData;
+
+  constructor(width: number, height: number, samples: number) {
+    this.width = width;
+    this.height = height;
+    this.samples = samples;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.accum = new Float32Array(width * height * 3);
+    this.imageData = this.ctx.createImageData(width, height);
+    this.imageData.data.fill(255);
+  }
+
+  accumulate(source: HTMLCanvasElement) {
+    this.ctx.drawImage(source, 0, 0, this.width, this.height);
+    const { data } = this.ctx.getImageData(0, 0, this.width, this.height);
+    const accum = this.accum;
+    for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+      accum[j] += data[i];
+      accum[j + 1] += data[i + 1];
+      accum[j + 2] += data[i + 2];
+    }
+  }
+
+  average(): HTMLCanvasElement {
+    const { data } = this.imageData;
+    const accum = this.accum;
+    const scale = 1 / this.samples;
+    for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+      data[i] = accum[j] * scale;
+      data[i + 1] = accum[j + 1] * scale;
+      data[i + 2] = accum[j + 2] * scale;
+      data[i + 3] = 255;
+      accum[j] = 0;
+      accum[j + 1] = 0;
+      accum[j + 2] = 0;
+    }
+    this.ctx.putImageData(this.imageData, 0, 0);
+    return this.canvas;
+  }
+
+  resize(width: number, height: number) {
+    if (width === this.width && height === this.height) {
+      return;
+    }
+    this.width = width;
+    this.height = height;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.accum = new Float32Array(width * height * 3);
+    this.imageData = this.ctx.createImageData(width, height);
+    this.imageData.data.fill(255);
+  }
+}
+
+interface WebmExporterOptions {
+  width: number;
+  height: number;
+  fps: number;
+  bitrate?: number;
+}
+
+interface CodecChoice {
+  webmCodec: string;
+  encoderCodec: string;
+  config: VideoEncoderConfig;
+}
+
+/** WebCodecs + webm-muxer 帧精确编码（优先 VP9，回退 VP8）。 */
+class WebmExporter {
+  private muxer: Muxer<ArrayBufferTarget>;
+
+  private encoder: VideoEncoder;
+
+  private fps: number;
+
+  private frameCount = 0;
+
+  private keyFrameInterval: number;
+
+  private target: ArrayBufferTarget;
+
+  private error: Error | null = null;
+
+  private constructor(
+    muxer: Muxer<ArrayBufferTarget>,
+    encoder: VideoEncoder,
+    target: ArrayBufferTarget,
+    fps: number
+  ) {
+    this.muxer = muxer;
+    this.encoder = encoder;
+    this.target = target;
+    this.fps = fps;
+    this.keyFrameInterval = Math.max(1, Math.round(fps * 2));
+  }
+
+  static async create({
+    width,
+    height,
+    fps,
+    bitrate,
+  }: WebmExporterOptions): Promise<WebmExporter> {
+    if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+      throw new Error('WebCodecs is not supported in this browser. Try format "webm-fast".');
+    }
+
+    const resolvedBitrate =
+      bitrate ?? Math.min(20_000_000, Math.max(1_000_000, Math.round(width * height * fps * 0.15)));
+
+    const candidates: { webmCodec: string; codec: string }[] = [
+      { webmCodec: 'V_VP9', codec: 'vp09.00.10.08' },
+      { webmCodec: 'V_VP8', codec: 'vp8' },
+    ];
+
+    let choice: CodecChoice | null = null;
+    for (const candidate of candidates) {
+      const config: VideoEncoderConfig = {
+        codec: candidate.codec,
+        width,
+        height,
+        bitrate: resolvedBitrate,
+        framerate: fps,
+        latencyMode: 'quality',
+      };
+      try {
+        const support = await VideoEncoder.isConfigSupported(config);
+        if (support.supported) {
+          choice = { webmCodec: candidate.webmCodec, encoderCodec: candidate.codec, config };
+          break;
+        }
+      } catch {
+        // Try the next codec.
+      }
+    }
+    if (!choice) {
+      throw new Error('No supported WebM video encoder configuration found.');
+    }
+
+    const target = new ArrayBufferTarget();
+    const muxer = new Muxer({
+      target,
+      video: {
+        codec: choice.webmCodec,
+        width,
+        height,
+        frameRate: fps,
+      },
+      firstTimestampBehavior: 'offset',
+    });
+
+    let exporter: WebmExporter;
+    const encoder = new VideoEncoder({
+      output: (chunk, meta) => {
+        exporter.muxer.addVideoChunk(chunk, meta);
+      },
+      error: (err) => {
+        if (exporter) exporter.error = err;
+      },
+    });
+    encoder.configure(choice.config);
+    exporter = new WebmExporter(muxer, encoder, target, fps);
+    return exporter;
+  }
+
+  async addFrame(canvas: HTMLCanvasElement, index?: number): Promise<void> {
+    if (this.error) throw this.error;
+    const i = index ?? this.frameCount;
+    this.frameCount = i + 1;
+    const duration = Math.round(1_000_000 / this.fps);
+    const frame = new VideoFrame(canvas, {
+      timestamp: Math.round((i * 1_000_000) / this.fps),
+      duration,
+    });
+    try {
+      this.encoder.encode(frame, {
+        keyFrame: i % this.keyFrameInterval === 0,
+      });
+    } finally {
+      frame.close();
+    }
+
+    while (this.encoder.encodeQueueSize > 4 && !this.error) {
+      // Wait for the encoder to drain before queueing more work.
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise<void>((resolve) => {
+        const onDequeue = () => {
+          this.encoder.removeEventListener('dequeue', onDequeue);
+          resolve();
+        };
+        this.encoder.addEventListener('dequeue', onDequeue);
+      });
+    }
+  }
+
+  async finish(): Promise<Blob> {
+    if (this.error) throw this.error;
+    await this.encoder.flush();
+    this.encoder.close();
+    this.muxer.finalize();
+    return new Blob([this.target.buffer], { type: 'video/webm' });
+  }
+
+  close() {
+    if (this.encoder.state !== 'closed') {
+      this.encoder.close();
+    }
+  }
+}
+
+/** MediaRecorder 实时录制兜底（快，但受实机性能影响）。 */
+export class WebmMediaRecorder {
+  recordedBlobs: Blob[];
+
+  name: string;
+
+  autoDownload: boolean;
+
+  stream: MediaStream;
+
+  mediaRecorder: MediaRecorder;
+
+  constructor({
+    name = 'unnamed',
+    framerate = 60,
+    autoDownload = true,
+  }: { name?: string; framerate?: number; autoDownload?: boolean } = {}) {
+    this.recordedBlobs = [];
+    this.name = name;
+    this.autoDownload = autoDownload;
+
+    const canvas = document.querySelector('canvas');
+    this.stream = canvas.captureStream(framerate); // maximum frame rate for capturing
+
+    this.mediaRecorder = new MediaRecorder(this.stream, {
+      // Looks like 8Mbps is the highest bitrate chrome supports?
+      videoBitsPerSecond: 8.0 * 1000000,
+      mimeType: 'video/webm',
+    });
+    this.mediaRecorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        this.recordedBlobs.push(event.data);
+      }
+    };
+  }
+
+  start() {
+    this.mediaRecorder.start(100); // collect 100ms of data
+  }
+
+  stop() {
+    this.mediaRecorder.stop();
+
+    const blob = new Blob(this.recordedBlobs, { type: 'video/webm' });
+    this.recordedBlobs.length = 0;
+    if (!this.autoDownload) return blob;
+
+    // Download as webm file
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = this.name + '.webm';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    }, 100);
+    return blob;
+  }
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.style.display = 'none';
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  setTimeout(() => {
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
 
 /**
  * 导出整段动画，按优先级选择实现：

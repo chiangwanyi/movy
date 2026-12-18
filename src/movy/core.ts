@@ -29,39 +29,49 @@
 import * as Diff from 'diff';
 import gsap from 'gsap';
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DataTexture,
   DirectionalLight,
   DoubleSide,
   Float32BufferAttribute,
+  FloatType,
   FrontSide,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
   Material,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  OrthographicCamera,
   PlaneGeometry,
   PointLight,
   Points,
   PointsMaterial,
   Quaternion,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
   Texture,
   TextureLoader,
+  UniformsUtils,
   Vector2,
   Vector3,
 } from 'three';
-import type { Camera, Object3DEventMap, Scene, WebGLRenderTarget } from 'three';
+import type { Camera, Object3DEventMap, WebGLRenderTarget } from 'three';
 import type { WebGLRenderer } from 'three';
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
@@ -69,11 +79,8 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader';
-import type WebmMediaRecorder from '../utils/WebmMediaRecorder';
-import { GlitchPass } from '../utils/GlitchPass';
-import { toThreeColor } from '../utils/color';
-import { computeAABB } from '../utils/math';
 import type { GroupObject, SceneObject } from './model';
+import type { WebmMediaRecorder } from './runtime';
 
 // ============================================================================
 // §1 公共类型契约
@@ -483,6 +490,19 @@ export function getMarkers(): Marker[] {
 // ============================================================================
 // §3 坐标与变换工具
 // ============================================================================
+
+// three r152+ 默认启用 ColorManagement：`new Color(color)` 已把 sRGB 输入转换到
+// 线性工作空间，这里不能再手动 convertSRGBToLinear()（否则会双重 gamma，颜色变暗）。
+export function toThreeColor(color?: string | number): Color {
+  return color === undefined ? new Color(0xffffff) : new Color(color);
+}
+
+export function computeAABB(object3D: Object3D) {
+  // Force update the world matrix so that we get the correct scale.
+  object3D.updateWorldMatrix(true, true);
+  const aabb = new Box3().expandByObject(object3D);
+  return aabb;
+}
 
 export function toThreeVector3(
   v?: { x?: number; y?: number; z?: number } | [number, number, number?]
@@ -1038,6 +1058,160 @@ export function addPointLight({
   const light = new PointLight(color, intensity * LEGACY_LIGHT_MULTIPLIER);
   light.position.set(pos[0], pos[1], pos[2] || 0);
   app.lightGroup.add(light);
+}
+
+// ---- 数码故障特效 Pass（移植自 three.js 示例，alteredq / felixturner）----
+
+const DigitalGlitch = {
+  uniforms: {
+    tDiffuse: { value: null as any }, // diffuse texture
+    tDisp: { value: null as any }, // displacement texture for digital glitch squares
+    byp: { value: 0 }, // apply the glitch ?
+    amount: { value: 0.08 },
+    angle: { value: 0.02 },
+    seed: { value: 0.02 },
+    seed_x: { value: 0.02 }, // -1,1
+    seed_y: { value: 0.02 }, // -1,1
+    distortion_x: { value: 0.5 },
+    distortion_y: { value: 0.6 },
+    col_s: { value: 0.05 },
+  },
+
+  vertexShader: `varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+    }`,
+
+  fragmentShader: `uniform int byp; //should we apply the glitch
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tDisp;
+    uniform float amount;
+    uniform float angle;
+    uniform float seed;
+    uniform float seed_x;
+    uniform float seed_y;
+    uniform float distortion_x;
+    uniform float distortion_y;
+    uniform float col_s;
+    varying vec2 vUv;
+    float rand(vec2 co){
+      return fract(sin(dot(co.xy ,vec2(12.9898,78.233))) * 43758.5453);
+    }
+    void main() {
+      if(byp<1) {
+        vec2 p = vUv;
+        float xs = floor(gl_FragCoord.x / 0.5);
+        float ys = floor(gl_FragCoord.y / 0.5);
+        //based on staffantans glitch shader for unity https://github.com/staffantan/unityglitch
+        vec4 normal = texture2D (tDisp, p*seed*seed);
+        if(p.y<distortion_x+col_s && p.y>distortion_x-col_s*seed) {
+          if(seed_x>0.){
+            p.y = 1. - (p.y + distortion_y);
+          }
+          else {
+            p.y = distortion_y;
+          }
+        }
+        p.x+=normal.x*seed_x*(seed/5.);
+        p.y+=normal.y*seed_y*(seed/5.);
+        //base from RGB shift shader
+        vec2 offset = amount * vec2( cos(angle), sin(angle));
+        vec4 cr = texture2D(tDiffuse, p + offset);
+        vec4 cga = texture2D(tDiffuse, p);
+        vec4 cb = texture2D(tDiffuse, p - offset);
+        gl_FragColor = vec4(cr.r, cga.g, cb.b, cga.a);
+      }
+      else {
+        gl_FragColor=texture2D (tDiffuse, vUv);
+      }
+    }`,
+};
+
+const GLITCH_UPDATE_INTERVAL = 1000 / 25;
+let glitchLastUpdateTime = 0;
+
+export class GlitchPass extends Pass {
+  uniforms: any;
+
+  material: ShaderMaterial;
+
+  camera: OrthographicCamera;
+
+  scene: Scene;
+
+  quad: Mesh;
+
+  factor: number;
+
+  constructor(dtSize = 64) {
+    super();
+    this.uniforms = UniformsUtils.clone(DigitalGlitch.uniforms);
+    this.uniforms['tDisp'].value = this.generateHeightmap(dtSize);
+    this.material = new ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: DigitalGlitch.vertexShader,
+      fragmentShader: DigitalGlitch.fragmentShader,
+    });
+    this.camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.scene = new Scene();
+    this.quad = new Mesh(new PlaneGeometry(2, 2), null);
+    this.quad.frustumCulled = false; // Avoid getting clipped
+    this.scene.add(this.quad);
+    this.factor = 0;
+  }
+
+  render(
+    renderer: WebGLRenderer,
+    writeBuffer: WebGLRenderTarget,
+    readBuffer: WebGLRenderTarget,
+    _deltaTime: number,
+    _maskActive: boolean
+  ) {
+    const now = Date.now();
+    if (now - glitchLastUpdateTime > GLITCH_UPDATE_INTERVAL) {
+      const factor = Math.max(0, this.factor);
+      this.uniforms['tDiffuse'].value = readBuffer.texture;
+      this.uniforms['seed'].value = Math.random() * factor; // default seeding
+      this.uniforms['byp'].value = 0;
+      if (factor) {
+        this.uniforms['amount'].value = (Math.random() / 90) * factor;
+        this.uniforms['angle'].value = MathUtils.randFloat(-Math.PI, Math.PI) * factor;
+        this.uniforms['distortion_x'].value = MathUtils.randFloat(0, 1) * factor;
+        this.uniforms['distortion_y'].value = MathUtils.randFloat(0, 1) * factor;
+        this.uniforms['seed_x'].value = MathUtils.randFloat(-0.3, 0.3) * factor;
+        this.uniforms['seed_y'].value = MathUtils.randFloat(-0.3, 0.3) * factor;
+      } else this.uniforms['byp'].value = 1;
+
+      glitchLastUpdateTime = now;
+    }
+
+    this.quad.material = this.material;
+    if (this.renderToScreen) {
+      renderer.setRenderTarget(null);
+      renderer.render(this.scene, this.camera);
+    } else {
+      renderer.setRenderTarget(writeBuffer);
+      if (this.clear) renderer.clear();
+      renderer.render(this.scene, this.camera);
+    }
+  }
+
+  generateHeightmap(dtSize: number) {
+    const dataArr = new Float32Array(dtSize * dtSize * 3);
+    const length = dtSize * dtSize;
+
+    for (let i = 0; i < length; i++) {
+      const val = MathUtils.randFloat(0, 1);
+      dataArr[i * 3 + 0] = val;
+      dataArr[i * 3 + 1] = val;
+      dataArr[i * 3 + 2] = val;
+    }
+
+    const texture = new DataTexture(dataArr, dtSize, dtSize, RGBAFormat, FloatType);
+    texture.needsUpdate = true;
+    return texture;
+  }
 }
 
 export function addGlitch({ duration = 0.2, t }: AnimationParameters = {}) {

@@ -25,9 +25,9 @@
 
 | 文件                  | 规模     | 章节                                                                                                                                                                                                                    |
 | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/movy/core.ts`    | ~1470 行 | §1 公共类型契约 · §2 全局常量与状态 · §3 坐标/变换工具 · §4 材质与几何图元 · §5 折线绘制 · §6 光照与后期 · §7 资源加载 · §8 动画原语 · §9 动画标签                                                                      |
-| `src/movy/model.ts`   | ~2520 行 | §1 对象种类与轨道命名 · §2 `SceneObject` 基类（`#region 形状构造` / `#region 动画能力`）· §3 子类（Group/Line/Text/Tex/Geometry/Axes3D/Frustum）                                                                        |
-| `src/movy/runtime.ts` | ~1490 行 | §1 应用装配 · §2 渲染循环 · §3 播放控制 · §4 时间轴快照 · §5 视频导出与消息协议 · §6 相机 API · §7 场景与随机数 API · §8 渲染/默认值设置 API · §9 时间轴与批量控制 API · §10 对象创建 API · §11 对象动画入口 · §12 启动 |
+| `src/movy/core.ts`    | ~1650 行 | §1 公共类型契约 · §2 全局常量与状态 · §3 坐标/变换工具 · §4 材质与几何图元 · §5 折线绘制 · §6 光照与后期 · §7 资源加载 · §8 动画原语 · §9 动画标签                                                                      |
+| `src/movy/model.ts`   | ~2780 行 | §1 对象种类与轨道命名 · §2 `SceneObject` 基类（`#region 形状构造` / `#region 动画能力`）· §3 子类（Group/Line/Text/Tex/Geometry/Axes3D/Frustum）· §4 资源构造辅助（SVG/MathJax/视频） |
+| `src/movy/runtime.ts` | ~1870 行 | §1 应用装配 · §2 渲染循环 · §3 播放控制 · §4 时间轴快照 · §5 视频导出与消息协议（含导出后端） · §6 相机 API · §7 场景与随机数 API · §8 渲染/默认值设置 API · §9 时间轴与批量控制 API · §10 对象创建 API · §11 对象动画入口 · §12 启动 |
 | `src/movy.ts`         | ~135 行  | 库入口：注入 CSS、`startMovy()`、公开 API 重导出                                                                                                                                                                        |
 
 ## 按任务选择要发给模型的文件
@@ -59,6 +59,12 @@
 | `movy/export.ts`                                                      | `runtime.ts` §5                                     |
 | `movy/api.ts`                                                         | `runtime.ts` §6–§11                                 |
 | `movy.ts` 里的启动逻辑                                                | `runtime.ts` §12 `startMovy()` + 入口 `src/movy.ts` |
+| `src/utils/color.ts`、`math.ts`                                       | `core.ts` §3（`toThreeColor` / `computeAABB`）      |
+| `src/utils/GlitchPass.js`                                             | `core.ts` §6（`GlitchPass`）                        |
+| `src/utils/tex.ts`、`svg.ts`、`video.ts`                              | `model.ts` §4                                       |
+| `src/utils/{WebmExporter,WebmMediaRecorder,PngTarExporter,tar,FrameBlender,download}.ts` | `runtime.ts` §5 导出后端             |
+| `src/utils/{OutlinePass,MotionBlurPass,WaterPass}.js`                 | 已删除：仓库内无任何引用                           |
+| `src/utils/editorUtils.ts`                                            | `src/editor.vue` 内联（仅编辑器使用）               |
 
 ## 给模型讲清楚的四条约定
 
@@ -73,16 +79,14 @@
 
 ## 文件之外的依赖
 
-三个文件合计约 150 KB（≈4.5 万 token）。它们仍然 import 仓库里几个小模块，模型看不到时可能会反问：
+三个文件合计约 180 KB（≈5.5 万 token）。原 `src/utils/` 的工具代码已全部并入这三个文件，仓库内仍被 import 的只剩：
 
-| 被 import 的模块                                                            | 作用                          | 什么时候需要一起给                             |
-| --------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------- |
-| `src/utils/color.ts`                                                        | 颜色字符串 → three.Color      | 改颜色/材质相关时                              |
-| `src/utils/math.ts`                                                         | `computeAABB`（包围盒）       | 改 anchor / reveal / 布局时                    |
-| `src/utils/tex.ts`、`src/utils/svg.ts`、`src/utils/video.ts`                | MathJax 公式、SVG、视频帧加载 | 改 `addTex` / `addImage(.svg)` / `addVideo` 时 |
-| `src/objects/TextMeshObject.ts`                                             | 字形网格（文本排版核心）      | 改文字排版、`typeText` 时                      |
-| `src/utils/{WebmExporter,PngTarExporter,FrameBlender,WebmMediaRecorder}.ts` | 导出后端                      | 改导出时                                       |
-| `src/movy/core.ts` 引用的 `three` / `gsap`                                  | 第三方库                      | 不用给，模型都认识                             |
+| 被 import 的模块                 | 作用                     | 什么时候需要一起给   |
+| -------------------------------- | ------------------------ | -------------------- |
+| `src/objects/TextMeshObject.ts`  | 字形网格（文本排版核心） | 改文字排版、`typeText` 时 |
+| `src/movy/core.ts` 引用的 `three` / `gsap` | 第三方库        | 不用给，模型都认识   |
+
+（`src/utils/empty.js` 仍是 `vite.config.mjs` 给 seedrandom 的 fs/crypto 空桩，不是业务代码。）
 
 ## 改完怎么验
 

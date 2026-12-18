@@ -18,6 +18,7 @@
  *        - #region 动画能力：把 tween 写进 mainTimeline，返回 this 以便链式调用
  *   §3 子类：GroupObject / LineObject / TextObject / TexObject / GeometryObject /
  *            Axes3DObject / FrustumObject
+ *   §4 资源构造辅助：SVG 解析 / MathJax 公式 / 视频元素
  *
  * 约定
  *   - 所有场景操作都必须包在 enqueue() 里：资源与 three.js 对象需要按顺序装配，
@@ -30,14 +31,18 @@
 
 import gsap from 'gsap';
 import {
+  AddEquation,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CameraHelper,
+  CanvasTexture,
   CircleGeometry,
   ConeGeometry,
+  CustomBlending,
   CylinderGeometry,
   DoubleSide,
+  DstColorFactor,
   EllipseCurve,
   Euler,
   Float32BufferAttribute,
@@ -54,7 +59,9 @@ import {
   QuadraticBezierCurve3,
   Quaternion,
   SRGBColorSpace,
+  ShapeGeometry,
   SphereGeometry,
+  SrcAlphaFactor,
   TorusGeometry,
   Vector3,
   VideoTexture,
@@ -62,12 +69,9 @@ import {
 import type { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { WireframeGeometry2 } from 'three/examples/jsm/lines/WireframeGeometry2.js';
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader';
+import type { SVGResult } from 'three/examples/jsm/loaders/SVGLoader';
 import TextMeshObject from '../objects/TextMeshObject';
-import { toThreeColor } from '../utils/color';
-import { computeAABB } from '../utils/math';
-import { createTexObject } from '../utils/tex';
-import { loadSVG } from '../utils/svg';
-import { createVideoElement } from '../utils/video';
 import {
   DEFAULT_LINE_WIDTH,
   DEG2RAD,
@@ -76,6 +80,7 @@ import {
   addDefaultLights,
   addObjectToScene,
   app,
+  computeAABB,
   convertScreenToWorld,
   createAnimationTimeline,
   createArrowLine,
@@ -99,6 +104,7 @@ import {
   mainTimeline,
   renderer,
   tagAnimation,
+  toThreeColor,
   toThreeVector3,
   updateLinePoints,
   updateTransform,
@@ -134,6 +140,8 @@ import {
   type TypeTextParameters,
   type WipeInParameters,
 } from './core';
+
+declare var MathJax: any;
 
 // ============================================================================
 // §1 对象种类与轨道命名
@@ -2516,4 +2524,261 @@ export class FrustumObject extends SceneObject {
       );
     });
   }
+}
+
+// ============================================================================
+// §4 资源构造辅助：SVG / MathJax 公式 / 视频元素
+// ============================================================================
+
+interface SVGParameters {
+  color?: string | number;
+  ccw?: boolean;
+  opacity?: number;
+}
+
+function createSVGObject(svgResult: SVGResult, params: SVGParameters = {}) {
+  const paths = svgResult.paths;
+  const group = new Group();
+
+  for (const path of paths) {
+    const material = new MeshBasicMaterial({
+      color: params.color !== undefined ? toThreeColor(params.color) : path.color,
+      side: DoubleSide,
+      opacity: params.opacity || 1.0,
+      transparent: params.opacity !== undefined && params.opacity < 1,
+    });
+
+    const shapes = path.toShapes();
+    const geometry = new ShapeGeometry(shapes);
+    const mesh = new Mesh(geometry, material);
+
+    const name = (path.userData?.node as SVGElement)?.id ?? '';
+    mesh.name = name;
+
+    {
+      // HACK: turn off the blending for matrix brackets, as this will cause
+      // artifacts during fade in animation.
+      if (name.includes('TEX-S4-23A2') || name.includes('TEX-S4-23A5')) {
+        material.blending = CustomBlending;
+        material.blendEquation = AddEquation;
+        material.blendSrc = SrcAlphaFactor;
+        material.blendDst = DstColorFactor;
+      }
+    }
+
+    group.add(mesh);
+  }
+
+  // Get bounding box of the whole object
+  const aabb = computeAABB(group);
+
+  const aabbCenter = new Vector3();
+  aabb.getCenter(aabbCenter);
+
+  const aabbSize = new Vector3();
+  aabb.getSize(aabbSize);
+
+  const geometryScale = 1 / 600;
+
+  for (const object3d of group.children) {
+    const mesh = object3d as Mesh;
+
+    // Scale and translate geometry
+    mesh.geometry.translate(-aabbCenter.x, -aabbCenter.y, -aabbCenter.z);
+    mesh.geometry.scale(geometryScale, -geometryScale, geometryScale);
+
+    // Set center of the subMesh to (0, 0)
+    const center = new Vector3();
+    mesh.geometry.boundingBox.getCenter(center);
+    const size = mesh.geometry.boundingBox.getSize(new Vector3());
+
+    // Center geometry and normalize its size
+    mesh.geometry.translate(-center.x, -center.y, -center.z);
+    mesh.geometry.scale(1 / size.x, 1 / size.y, 1);
+    mesh.position.add(center);
+    mesh.scale.set(size.x, size.y, 1);
+  }
+
+  return group;
+}
+
+export async function loadSVG(url: string, params: SVGParameters = {}): Promise<Object3D> {
+  return new Promise((resolve, reject) => {
+    const loader = new SVGLoader();
+    loader.load(
+      url,
+      function (results) {
+        resolve(createSVGObject(results, params));
+      },
+      function (xhr) {
+        // console.log((xhr.loaded / xhr.total * 100) + '% loaded');
+      },
+      function (error) {
+        console.log('An error happened');
+        reject(error);
+      }
+    );
+  });
+}
+
+export function parseSVG(text: string, params: SVGParameters = {}): Object3D {
+  const loader = new SVGLoader();
+  const svgResult = loader.parse(text);
+  return createSVGObject(svgResult, params);
+}
+
+export async function tex2svg(tex: string, { color = 'white' } = {}): Promise<SVGElement> {
+  return new Promise((resolve, _) => {
+    const input = `\\color{${color}}{${tex}}`;
+    MathJax.texReset();
+    MathJax.tex2svgPromise(input)
+      .then(function (node: any) {
+        const svg = node.getElementsByTagName('svg')[0];
+        MathJax.startup.document.clear();
+        MathJax.startup.document.updateDocument();
+        resolve(svg);
+      })
+      .catch(function (_: any) {})
+      .then(function () {});
+  });
+}
+
+function replaceColorMacro(tex: string): string {
+  for (const color of ['white', 'red', 'green', 'blue', 'yellow', 'cyan', 'magenta']) {
+    tex = tex.replace(new RegExp(`\\\\${color}`, 'g'), `\\textcolor{${color}}`);
+  }
+  return tex;
+}
+
+export async function createTexObject(
+  tex: string,
+  { color = 'white' } = {}
+): Promise<Object3D> {
+  tex = replaceColorMacro(tex);
+
+  const svg = await tex2svg(tex, { color });
+
+  // SVGLoader will throw exception if path element has empty d attribute
+  const removePathElementsWithEmptyData = (node: Element) => {
+    const nodes = node.children;
+
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].nodeName === 'path') {
+        if (nodes[i].getAttribute('d') === '') {
+          nodes[i].remove();
+        }
+      } else {
+        removePathElementsWithEmptyData(nodes[i]);
+      }
+    }
+  };
+  removePathElementsWithEmptyData(svg);
+
+  // SVGLoader is not able to handle sub svg element which references defs in parent svg element.
+  const expandSubSVGElements = (node: Element) => {
+    const nodes = node.children;
+    for (const child of nodes) {
+      if (child.nodeName === 'svg' && child.parentNode !== null) {
+        const translate = `translate(${child.getAttribute('x') || '0'}, ${
+          child.getAttribute('y') || '0'
+        })`;
+
+        for (const childNode of child.children) {
+          let transform = childNode.getAttribute('transform');
+          transform = transform ? `${translate} ${transform}` : translate;
+          childNode.setAttribute('transform', transform);
+          child.parentNode.appendChild(childNode);
+        }
+
+        child.remove();
+      }
+      expandSubSVGElements(child);
+    }
+  };
+  expandSubSVGElements(svg);
+
+  const texObject = parseSVG(svg.outerHTML);
+  texObject.traverse((x) => {
+    if (x.name) {
+      // Remove prefix of MathJax "MJX-*-""
+      x.name = x.name.replace(/MJX-\d+-/g, '');
+    }
+  });
+
+  return texObject;
+}
+
+export async function createTexSprite(
+  tex: string,
+  { color = 'white' } = {}
+): Promise<Object3D> {
+  const canvas = await tex2canvas(tex, {
+    color: '#' + toThreeColor(color as string).getHexString(),
+  });
+  const texture = new CanvasTexture(canvas);
+  const material = new MeshBasicMaterial({
+    map: texture,
+    side: DoubleSide,
+    transparent: true,
+  });
+  const geometry = new PlaneGeometry(1, 1, 1, 1);
+  const mesh = new Mesh(geometry, material);
+  mesh.scale.x = texture.image.width / 120;
+  mesh.scale.y = texture.image.height / 120;
+
+  const parent = new Group();
+  parent.add(mesh);
+  return parent;
+}
+
+export async function tex2canvas(
+  tex: string,
+  { color = 'white' } = {}
+): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, _) => {
+    const input = `\\color{${color}}{${tex}}`;
+    MathJax.texReset();
+    MathJax.tex2svgPromise(input)
+      .then(function (node: any) {
+        const svg = node.getElementsByTagName('svg')[0];
+
+        // Convert to canvas object.
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        const image = new Image();
+        image.src =
+          'data:image/svg+xml;base64,' + window.btoa(unescape(encodeURIComponent(svg.outerHTML)));
+        image.onload = function () {
+          const canvas = document.createElement('canvas');
+
+          canvas.width = image.width * 10;
+          canvas.height = image.height * 10;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          resolve(canvas);
+        };
+
+        MathJax.startup.document.clear();
+        MathJax.startup.document.updateDocument();
+      })
+      .catch(function (_: any) {})
+      .then(function () {});
+  });
+}
+
+export function createVideoElement(file: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.src = file;
+    video.crossOrigin = 'anonymous';
+    video.style.display = 'none';
+    document.body.prepend(video);
+    video.addEventListener('canplay', () => {
+      video.play();
+      resolve(video);
+    });
+  });
 }
