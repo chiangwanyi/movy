@@ -193,7 +193,7 @@ import {
   type InstanceFolderInfo,
   type InstanceInfo,
 } from './api';
-import type { Timeline as TimelineData } from './movy/types';
+import type { Timeline as TimelineData } from './movy/core';
 import { getParameterByName, getFileNameWithoutExtension } from './utils/editorUtils';
 import './style/editor.css';
 

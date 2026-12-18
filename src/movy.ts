@@ -1,30 +1,135 @@
+/**
+ * movy 库入口（Vite lib 构建入口、tsc 声明入口）。
+ *
+ * 这里只做两件事：
+ *   1) 注入播放器样式；
+ *   2) 启动运行时，并把场景脚本可用的公开 API 重新导出（import * as mo from 'movy'）。
+ *
+ * 源码结构（三个分层文件，可按需单独阅读或分发）：
+ *   src/movy/core.ts    —— 类型契约 + 全局状态 + three.js 基础设施 + 动画原语
+ *   src/movy/model.ts   —— 场景对象模型（SceneObject 及子类的形状/动画 API）
+ *   src/movy/runtime.ts —— 应用装配 + 渲染/播放 + 时间轴快照 + 导出 + 公开 API
+ *
+ * 依赖方向：core ← model ← runtime，禁止反向引用。
+ */
 import './style/player.css';
-import './movy/export';
-import { createMovyApp, animate, startAnimation } from './movy/render';
-import { app, promise, setApp } from './movy/state';
+import { startMovy } from './movy/runtime';
 
-export * from './movy/types';
-export * from './movy/api';
+export type {
+  AddArrowParameters,
+  AddAxes2DParameters,
+  AddAxes3DParameters,
+  AddCircleOutlineParameters,
+  AddCircleParameters,
+  AddConeParameters,
+  AddFrustumParameters,
+  AddGridParameters,
+  AddGroupParameters,
+  AddImageParameters,
+  AddLineParameters,
+  AddObjectParameters,
+  AddOutlineParameters,
+  AddPolygonParameters,
+  AddRectParameters,
+  AddText3DParameters,
+  AddTextOutlineParameters,
+  AddTextParameters,
+  AnimationParameters,
+  BasicMaterial,
+  ChangeTextParameters,
+  CreateArrowLineParameters,
+  DollyZoomParameters,
+  ExplodeParameters,
+  FadeObjectParameters,
+  Marker,
+  MoveCameraParameters,
+  MoveObjectParameters,
+  RevealParameters,
+  RotateInParameters,
+  RotateParameters,
+  Shake2DParameters,
+  Timeline,
+  TimelineClip,
+  TimelineClipCategory,
+  TimelineTrack,
+  Transform,
+  TransformTexParameters,
+  TypeTextParameters,
+  WipeInParameters,
+} from './movy/core';
+
 export {
   addDirectionalLight,
   addGlitch,
   addPointLight,
   getPolygonVertices,
   getTriangleVertices,
-} from './movy/helpers';
-export { useOrthographicCamera, usePerspectiveCamera } from './movy/render';
+} from './movy/core';
 
-setApp(createMovyApp());
+export {
+  add3DModel,
+  addArc,
+  addArrow,
+  addArrow3D,
+  addAxes2D,
+  addAxes3D,
+  addCircle,
+  addCircleOutline,
+  addCone,
+  addCube,
+  addCurve,
+  addCylinder,
+  addDoubleArrow,
+  addFog,
+  addFrustum,
+  addGrid,
+  addGroup,
+  addImage,
+  addLine,
+  addMarker,
+  addPoint,
+  addPoints,
+  addPolygon,
+  addPolygonOutline,
+  addPolyline,
+  addPyramid,
+  addRect,
+  addRectOutline,
+  addSphere,
+  addTex,
+  addText,
+  addText3D,
+  addTextOutline,
+  addTorus,
+  addTriangle,
+  addTriangleOutline,
+  addVideo,
+  camera,
+  cameraMoveTo,
+  enableBloom,
+  enableMotionBlur,
+  fadeOutAll,
+  generateRandomString,
+  getQueryString,
+  hideAll,
+  moveTo,
+  pause,
+  random,
+  randomInt,
+  setActiveLayer,
+  setBackgroundColor,
+  setClipRect,
+  setDefaultDuration,
+  setDefaultEase,
+  setFont,
+  setFontSize,
+  setFPS,
+  setLineWidth,
+  setResolution,
+  setSeed,
+  shake2D,
+  useOrthographicCamera,
+  usePerspectiveCamera,
+} from './movy/runtime';
 
-requestAnimationFrame(animate);
-
-setTimeout(() => {
-  promise.then(async () => {
-    // HACK: find a better solution.
-    for (let i = 0; i < 10; i++) {
-      await promise;
-    }
-
-    startAnimation();
-  });
-});
+startMovy();

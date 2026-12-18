@@ -4,7 +4,7 @@
 
 ## 坑 1：`fadeOut()` 之后 `fadeIn()` 恢复不了 ⚠️ 最高频
 
-源码（`src/movy/helpers.ts`）：
+源码（`src/movy/core.ts` §8 动画原语）：
 
 - `createOpacityAnimation` 在 `opacity == 0` 时会在时间轴末尾追加 `tl.set(obj, { visible: false })`；
 - `createFadeInAnimation` 是 `fromTo(material, {opacity:0}, {opacity: initialOpacity})`，而 `initialOpacity` 是**执行那一刻**的 material.opacity —— 已经淡出过就是 0，于是永远从 0 补间到 0，且 `object3d.visible=true` 后依然全透明。

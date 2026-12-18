@@ -264,7 +264,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { Timeline, TimelineClip, TimelineClipCategory } from '../movy/types';
+import type { Timeline, TimelineClip, TimelineClipCategory } from '../movy/core';
 
 const HEADER_WIDTH = 188;
 const NICE_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
